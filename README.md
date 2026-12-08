@@ -1,7 +1,7 @@
 # Network
 
-The goggles on a network, for other mods: they ask this one for a link instead of running radio
-code themselves.
+The goggles on a network, for other mods: [Screen Cast](../screencast/README.md) streams over it.
+Mods ask this one for a link instead of running radio code themselves.
 
 - **ap** (the default): the goggles host a WPA2 hotspot `ap_ssid` (default `tinkerglass`, password `ap_psk`, default
   `tinkerglass`) on 5 GHz channel 36 by default, or 2.4 GHz when **5 GHz hotspot** is off;
@@ -59,7 +59,9 @@ Whether the link runs is one thing: the More → Network switch (`network toggle
 `network down`; the state file says which). `mode` only picks which link a press brings up, so a
 press starts the last mode saved in settings, from the web panel, or with `tg network` or `tg config network`.
 A refused press keeps it. A one-shot `network up ap|join` runs that mode without changing the saved choice.
-A fresh install uses `ap`. Change the public hotspot password before switching it on.
+A fresh install uses `ap`. Change the public hotspot password before switching it on. The flow for a
+network cast is Network on, then Screen Cast: Screen Cast streams over the link while it is up and
+uses USB otherwise; it never starts one.
 
 **From 0.2.0**: `off` is not a mode any more (a stored `mode=off`, or any unknown value, reads as `ap`, and
 `tg network --mode=off` and `tg config network mode=off` are refused: stop the link with the switch), and the band `auto` is called `both`
@@ -194,6 +196,7 @@ Read stdout. With `changed=1` the link is yours: keep `pid` and `start` and rele
 (after a `network down` by the user) alone. With `changed=0` you did not bring it up: do not take
 it down. One consumer owns a link: a second one that got `changed=0` loses it when the owner
 releases it or the user takes it down, and sees that in `network status`.
+Screen Cast only reads `network status`: it never acquires a link and never releases one.
 
 ## Links
 
@@ -249,4 +252,4 @@ command order, refusals, board ini, stale daemons, down, the command runner (exi
 stop), udhcpc's script and the lease renewal, band (scan lists, the out-of-band verdict, the
 hotspot toggle and country, roaming out), `signal`, and the CLI contract (state file, holder,
 `changed`, exit codes, toggle, `status --json`). `test/settings.test.ts`: the checks the app and
-`tg network` share.
+`tg network` share. Screen Cast's `test/net_ask.test.ts` runs its side against this program.
