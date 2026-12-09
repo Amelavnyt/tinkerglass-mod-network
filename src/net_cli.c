@@ -18,6 +18,7 @@
 
 #include "net_internal.h"
 #include "tg_contract.h"
+#include "tg_status.h"
 
 enum { EXIT_FAIL = 1, EXIT_USAGE = 2 };
 enum { ST_NONE, ST_STARTING, ST_UP, ST_STOPPING };
@@ -42,6 +43,9 @@ typedef struct {
 
 static volatile sig_atomic_t g_stop;
 static FILE *g_log;
+
+static void status_publish(int measure);
+static void status_failed(const char *why, int exclusive);
 
 static void on_term(int sig) { (void)sig; g_stop = 1; }
 
@@ -166,7 +170,10 @@ static int state_store(const state_t *s, int exclusive) {
         len += extra;
     }
     state_path(p, sizeof p);
-    return sys_publish(p, 0644, text, (size_t)len, exclusive);
+    int rc = sys_publish(p, 0644, text, (size_t)len, exclusive), e = errno;
+    if (rc == 0) status_publish(0);
+    errno = e;
+    return rc;
 }
 
 /* One `up` or `down` at a time decides what the state file means: a stale state is removed and a new one
@@ -196,10 +203,20 @@ static int lock_take(int ms, int stoppable) {
     return fd;
 }
 
-static void state_remove(void) {
+static void state_unlink(void) {
     char p[NET_PATH_MAX];
     state_path(p, sizeof p);
     unlink(p);
+}
+
+static void state_remove(void) {
+    state_unlink();
+    status_publish(0);
+}
+
+static void start_failed(const char *why) {
+    status_failed(why, 0);
+    state_unlink();
 }
 
 static void install_handlers(void) {
@@ -337,6 +354,7 @@ static void hold(const state_t *held, const net_link_t *link, const net_cfg_t *c
             break;
         }
         publish_address(&me);
+        status_publish(1);
     }
     int lock;
     if (holder_release(&me, &lock)) {
@@ -367,7 +385,7 @@ static int handoff(const state_t *mine, const state_t *starter, const net_link_t
     int rc = ours && state_store(mine, 0) == 0 ? 0 : -1;
     if (rc && ours) {
         link->down();
-        state_remove();
+        start_failed("cannot publish the link holder");
     }
     close(lock);
     return rc;
@@ -383,7 +401,7 @@ static void handoff_lost(pid_t child, const state_t *starter, const net_link_t *
     int k = state_read(&cur);
     if (k == ST_NONE || same_holder(&cur, starter) || cur.pid == child) {
         link->down();
-        state_remove();
+        start_failed("the process that holds the link up did not start");
     }
     close(lock);
 }
@@ -403,7 +421,10 @@ static int cmd_up(const char *want, int restarting, int was) {
     for (int tries = 0;; tries++) {
         int lock = lock_take(-1, 1);
         if (lock < 0) {
-            say(g_stop ? "stopped" : "cannot lock the network state: %s", strerror(errno));
+            char why[160];
+            snprintf(why, sizeof why, "cannot lock the network state: %s", strerror(errno));
+            say("%s", g_stop ? "stopped" : why);
+            if (!g_stop) status_failed(why, 1);
             return EXIT_FAIL;
         }
         const state_t self = { .pid = getpid(), .start = proc_start("/proc", getpid()) };
@@ -472,6 +493,8 @@ static int cmd_up(const char *want, int restarting, int was) {
             return EXIT_FAIL;
         }
         if (tries > 20) {
+            status_failed("cannot reserve the network state", 0);
+            say("cannot reserve the network state");
             close(lock);
             return EXIT_FAIL;
         }
@@ -488,15 +511,17 @@ static int cmd_up(const char *want, int restarting, int was) {
         snprintf(mine.ssid, sizeof mine.ssid, "%s", cfg.ssid);
         snprintf(mine.band, sizeof mine.band, "%s", band_name(cfg.mode == NET_JOIN ? cfg.band : BAND_AUTO));
         if (reserved && state_store(&mine, 0) < 0) {
-            state_remove();
+            int e = errno;
+            start_failed("cannot write the network state");
             close(lock);
-            say("cannot write the network state: %s", strerror(errno));
+            say("cannot write the network state: %s", strerror(e));
             return EXIT_FAIL;
         }
         if (!reserved && state_store(&mine, 1) < 0) {
             int e = errno;
             state_t other;
             if (e == EEXIST && state_live(&other) == ST_NONE) state_remove();
+            if (e != EEXIST) status_failed("cannot write the network state", 0);
             close(lock);
             if (e == EEXIST) continue;
             say("cannot write the network state: %s", strerror(e));
@@ -513,8 +538,9 @@ static int cmd_up(const char *want, int restarting, int was) {
             rc = -1;
         }
         if (rc) {
-            state_remove();
             say("%s", g_stop ? "stopped while the link came up" : err);
+            if (g_stop) state_remove();
+            else start_failed(err);
             return EXIT_FAIL;
         }
         snprintf(mine.ifname, sizeof mine.ifname, "%s", addr.ifname);
@@ -538,16 +564,18 @@ static int cmd_up(const char *want, int restarting, int was) {
         }
         int pfd[2];
         if (pipe2(pfd, O_CLOEXEC) < 0) {
+            int e = errno;
             link->down();
-            state_remove();
-            say("pipe: %s", strerror(errno));
+            start_failed("cannot open the link holder's pipe");
+            say("pipe: %s", strerror(e));
             return EXIT_FAIL;
         }
         pid_t pid = fork();
         if (pid < 0) {
+            int e = errno;
             link->down();
-            state_remove();
-            say("fork: %s", strerror(errno));
+            start_failed("cannot start the link holder");
+            say("fork: %s", strerror(e));
             return EXIT_FAIL;
         }
         if (pid == 0) {
@@ -582,7 +610,7 @@ static int cmd_up(const char *want, int restarting, int was) {
             waitpid(pid, NULL, 0);
             link->down();
             state_t cur;
-            if (state_read(&cur) != ST_NONE && same_holder(&cur, &starter)) state_remove();
+            if (state_read(&cur) != ST_NONE && same_holder(&cur, &starter)) start_failed("cannot lock the network state to hand the link over");
             say("cannot lock the network state to hand the link over: it was taken down again");
             return EXIT_FAIL;
         }
@@ -591,7 +619,11 @@ static int cmd_up(const char *want, int restarting, int was) {
              * replacement can exist yet), or the holder undid it already: only this process knows the interface. */
             state_t cur;
             waitpid(pid, NULL, 0);
-            if (state_read(&cur) != ST_NONE && same_holder(&cur, &starter)) link->down();
+            int k = state_read(&cur);
+            if (k != ST_NONE && same_holder(&cur, &starter)) {
+                link->down();
+                if (k == ST_STARTING) start_failed("cannot identify the link holder");
+            }
             say("the link was taken down before it was handed over (a network down, or the log says why)");
             return EXIT_FAIL;
         }
@@ -738,6 +770,107 @@ static void json_band(wifi_band_t b, const wifi_signal_t *g) {
 }
 
 static int is_wifi(const state_t *s) { return s->kind == ST_UP && !strcmp(s->link, "wifi"); }
+
+/* dnsmasq.leases: "<expiry> <mac> <ip> <hostname|*> <client id>"; the name it has for ip, "" without one */
+static void lease_name(const char *leases, const char *ip, char *out, size_t n) {
+    out[0] = 0;
+    for (const char *l = leases; l && *l; l = strchr(l, '\n') ? strchr(l, '\n') + 1 : NULL) {
+        char a[INET_ADDRSTRLEN], host[48];
+        if (sscanf(l, "%*s %*s %15s %47s", a, host) == 2 && !strcmp(a, ip) && strcmp(host, "*")) {
+            snprintf(out, n, "%s", host);
+            return;
+        }
+    }
+}
+
+/* the hotspot's devices as status lines (complete ARP rows on its interface, named from the DHCP leases);
+ * how many there are */
+static int ap_devices(const char *ifname, char *out, size_t n) {
+    char p[NET_PATH_MAX], arp[4096], leases[2048];
+    size_t at = 0;
+    int count = 0;
+    out[0] = 0;
+    sys_run_path(p, sizeof p, "dnsmasq.leases");
+    if (sys_read(p, leases, sizeof leases) < 0) leases[0] = 0;
+    sys_path(p, sizeof p, "%s", TG_WIFI_PROC_ARP);
+    if (sys_read(p, arp, sizeof arp) <= 0) return 0;
+    for (char *save = NULL, *l = strtok_r(arp, "\n", &save); l; l = strtok_r(NULL, "\n", &save)) {
+        char ip[48], flags[16], dev[32], name[48];
+        if (sscanf(l, "%47s %*s %15s %*s %*s %31s", ip, flags, dev) != 3 || strcmp(dev, ifname) ||
+            !(strtoul(flags, NULL, 16) & 2))
+            continue;
+        lease_name(leases, ip, name, sizeof name);
+        int k = count++ < TG_HOME_PEERS ? snprintf(out + at, n - at, "device=%s\t%s\n", ip, name) : 0;
+        if (k > 0 && (size_t)k < n - at) at += (size_t)k;
+        else out[at] = 0;
+    }
+    return count;
+}
+
+static int signal_bars(int dbm) { return dbm >= -55 ? 4 : dbm >= -65 ? 3 : dbm >= -75 ? 2 : 1; }
+
+/* Home's row and card, the LIVE footer and the pills (mod.json home, tg_status.h). Whoever changes the state
+ * publishes it; the holder also each poll, with measure set: only it asks the radio for the signal, never under
+ * the state lock. Down: no file, so Home shows the idle reading and grey pills. */
+static void status_publish(int measure) {
+    char p[NET_PATH_MAX], text[TG_HOME_STATUS_MAX], old[TG_HOME_STATUS_MAX], devices[1024];
+    state_t s;
+    int k = state_live(&s), n;
+    sys_run_path(p, sizeof p, TG_HOME_STATUS);
+    if (k == ST_NONE) {
+        unlink(p);
+        return;
+    }
+    if (!*s.mode) {     /* a restart's reservation names no mode yet */
+        net_cfg_t cfg;
+        net_config(&cfg);
+        snprintf(s.mode, sizeof s.mode, "%s", mode_name(cfg.mode));
+    }
+    const int ap = !strcmp(s.mode, "ap");
+    const char *net = ap ? "router" : "signal", *addr = *s.address ? s.address : "no address yet";
+    if (k == ST_UP && ap) {
+        int nd = ap_devices(s.ifname, devices, sizeof devices);
+        n = snprintf(text, sizeof text,
+                     "pid=%ld\nstart=%llu\ntone=green\nvalue=%s\ndetail=%s  ·  %d device%s\nshort=Hotspot\ntag=AP\n"
+                     "glyph=router\npill=router green -\npill=person %s %d\n%s",
+                     s.pid, s.start, s.ssid, addr, nd, nd == 1 ? "" : "s", nd ? "green" : "grey", nd, devices);
+    } else if (k == ST_UP) {
+        int rssi = 0, have = measure && is_wifi(&s) && join_rssi(s.ifname, &rssi);
+        int bars = have ? signal_bars(rssi) : 0;
+        const char *tone = have && rssi < TG_NETWORK_WEAK_DBM ? "amber" : "green";
+        char dbm[24] = "";
+        if (have) snprintf(dbm, sizeof dbm, "  ·  %d dBm", rssi);
+        n = snprintf(text, sizeof text,
+                     "pid=%ld\nstart=%llu\ntone=%s\nvalue=%s\ndetail=%s%s\nshort=Joined\ntag=JOIN\nglyph=signal\nlevel=%d\n"
+                     "pill=signal %s - %d\npill=person grey -\n",
+                     s.pid, s.start, tone, s.ssid, addr, dbm, bars, tone, bars);
+    } else {
+        int starting = k == ST_STARTING;
+        n = snprintf(text, sizeof text,
+                     "pid=%ld\nstart=%llu\ntone=amber\nvalue=%s\ndetail=%s\nshort=%s\nglyph=%s\npill=%s amber -\n"
+                     "pill=person grey -\n",
+                     s.pid, s.start, !starting ? "Turning off…" : ap ? "Starting the hotspot…" : "Joining…", s.ssid,
+                     starting ? "Starting" : "Stopping", net, net);
+    }
+    if (n < 0 || (size_t)n >= sizeof text) return;
+    if (sys_read(p, old, sizeof old) == n && !strcmp(old, text)) return;
+    tg_status_store(p, text);
+}
+
+static void status_failed(const char *why, int exclusive) {
+    sys_test_pause("home.fail");
+    char p[NET_PATH_MAX], text[TG_HOME_STATUS_MAX], detail[TG_STATUS_TEXT];
+    snprintf(detail, sizeof detail, "%.*s", (int)sizeof detail - 1, why);
+    for (char *c = detail; *c; c++)
+        if ((unsigned char)*c < 0x20) *c = ' ';
+    int n = snprintf(text, sizeof text,
+                     "tone=red\nvalue=Could not start\ndetail=%s\nshort=Failed\ntag=ERROR\nglyph=signal\npill=signal red -\n"
+                     "pill=person grey -\n",
+                     detail);
+    if (n < 0 || (size_t)n >= sizeof text) return;
+    sys_run_path(p, sizeof p, TG_HOME_STATUS);
+    sys_publish(p, 0644, text, (size_t)n, exclusive);
+}
 
 static int cmd_status(int json) {
     state_t s;

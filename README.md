@@ -23,7 +23,7 @@ Mods ask this one for a link instead of running radio code themselves.
 
 | Key | Default | |
 |---|---|---|
-| `mode` | `ap` | which link More → Network and a plain `network up` bring up: `ap`, `join`. It does not turn anything on or off: the switch does (below) |
+| `mode` | `ap` | which link More → Tinkerglass → Apps → Network and a plain `network up` bring up: `ap`, `join`. It does not turn anything on or off: the switch does (below) |
 | `ssid` | empty | `join` only: the network to join, 1 to 32 bytes, no quotes, backslashes or control characters |
 | `psk` | empty | `join` only, a secret setting: empty (open) or 8 to 63 printable ASCII characters, same exclusions |
 | `ap_ssid` | `tinkerglass` | `ap` only: the hotspot's name, same rules as `ssid` |
@@ -55,7 +55,7 @@ tg dev open network                               # the switch: starts the link,
 
 ### One switch
 
-Whether the link runs is one thing: the More → Network switch (`network toggle`, or `network up` and
+Whether the link runs is one thing: the More → Tinkerglass → Apps → Network switch (`network toggle`, or `network up` and
 `network down`; the state file says which). `mode` only picks which link a press brings up, so a
 press starts the last mode saved in settings, from the web panel, or with `tg network` or `tg config network`.
 A refused press keeps it. A one-shot `network up ap|join` runs that mode without changing the saved choice.
@@ -185,6 +185,18 @@ pid was reused is stale: the next `up` replaces it, and `down` resets the interf
 (unless DJI's Wi-Fi runs). `up` and `down` take an exclusive lock on `network.state.lock` while they decide what the
 file means, the holder publishes itself and marks its teardown under it, and the file is published
 complete.
+
+### Home
+
+The mod's row and card on the goggles' Home, its line in the LIVE footer and its two pills come from
+`status` in the run directory ([docs/mods.md](../../docs/mods.md), Home), written whenever the state
+file changes and by the holder each poll, only when its text changes. It names the state's `pid` and
+`start`: hotspot (green, the name, address and how many devices, one `device` line each: complete
+rows of the ARP table on its interface, named from dnsmasq's leases), join (the network, address
+and `signal`'s dBm as bars; amber below `network.weak_dbm`), starting or stopping (amber). While
+the link is down there is no file and Home shows Off. A press that brings nothing up (a refused setting, DJI's
+Wi-Fi on) leaves a red file without `pid` that says why, until the next state change replaces it. The Apps switch is on while the state file's
+holder lives.
 
 ### Asking for a link from another mod
 

@@ -142,6 +142,8 @@ int join_associated(const char *ifname);
 /* the frequency (MHz) wpa_supplicant reports the join on, 0 when it reports none; lo and hi: the channel it
  * occupies (its width around its centre, signal_poll), else 20 MHz around it */
 int join_freq(const char *ifname, int *lo, int *hi);
+/* 1 with the link's signal (dBm, signal_poll's AVG_RSSI, else RSSI); 0 without a reading */
+int join_rssi(const char *ifname, int *dbm);
 
 /* wifi_band.c: the band setting as frequencies */
 #define WIFI_FREQS_MAX 32

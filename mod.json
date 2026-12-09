@@ -5,7 +5,7 @@
   "name": "Network",
   "version": "0.3.0",
   "summary": "The goggles on a network: their own Wi-Fi hotspot, or a Wi-Fi network they join.",
-  "description": "Brings a network link up and takes it down again, for other mods: Screen Cast streams over it. Today the link is Wi-Fi: a hotspot (the goggles host their own network, 192.168.4.1) on 2.4 or 5 GHz, or a network they join, optionally kept to one band. It loads the Unisoc driver when it is not loaded, runs hostapd and dnsmasq (hotspot) or wpa_supplicant and DHCP (join), and refuses, touching nothing, while DJI's own Wi-Fi is on. The More → Network switch starts and stops it (nothing else turns it on or off); once up it stays up until you stop it, the session ends, its daemon dies, or a joined network moves out of the band. Programs ask it through mods/network/bin/network (up, down, status, signal) and read its state file; the format is in the mod's README. The hotspot has a default password: change it.",
+  "description": "Brings a network link up and takes it down again, for other mods: Screen Cast streams over it. Today the link is Wi-Fi: a hotspot (the goggles host their own network, 192.168.4.1) on 2.4 or 5 GHz, or a network they join, optionally kept to one band. It loads the Unisoc driver when it is not loaded, runs hostapd and dnsmasq (hotspot) or wpa_supplicant and DHCP (join), and refuses, touching nothing, while DJI's own Wi-Fi is on. The More → Tinkerglass → Apps → Network switch starts and stops it (nothing else turns it on or off); once up it stays up until you stop it, the session ends, its daemon dies, or a joined network moves out of the band. Programs ask it through mods/network/bin/network (up, down, status, signal) and read its state file; the format is in the mod's README. The hotspot has a default password: change it.",
   "authors": ["dmitrii-galantsev"],
   "license": "AGPL-3.0-or-later",
   "links": {
@@ -24,7 +24,7 @@
   },
   "menu": [
     { "label": "Network", "subtitle": "Turn the hotspot or the Wi-Fi connection on or off (Mode in settings picks which)",
-      "run": "network", "args": ["toggle"], "priority": 260 }
+      "run": "network", "args": ["toggle"], "priority": 260, "kind": "toggle", "state": "network/network.state" }
   ],
   "config": {
     "mode": { "type": "enum", "label": "Mode", "default": "ap", "options": ["ap", "join"], "live": true, "help": "Which link the Network switch brings up (the switch alone turns it on and off). ap: the goggles host a Wi-Fi hotspot (192.168.4.1) that other devices join. join: the goggles join the Wi-Fi network below. Applies at once: a link that is up goes down and comes up in the new mode." },
@@ -37,6 +37,11 @@
     "channel_5g": { "type": "enum", "label": "Hotspot 5 GHz channel", "default": "36", "options": ["36", "40", "44", "48"], "live": true, "help": "Used when 5 GHz hotspot is on." },
     "band": { "type": "enum", "label": "Join band", "default": "both", "options": ["both", "5low", "5", "24"], "live": true, "help": "Where to scan and join. both: 2.4 and 5 GHz. 5low: channels 36 to 48. 5: 5 GHz below 5.725 GHz. 24: 2.4 GHz only." },
     "country": { "type": "string", "label": "Hotspot country", "default": "US", "live": true, "help": "Set the country where you use the 5 GHz hotspot. Empty uses US, not a worldwide regulatory domain." }
+  },
+  "home": {
+    "order": 10, "glyph": "signal", "idle": "Off", "hint": "Switch it on: the hotspot, or the network set in Mode", "card": true,
+    "footer": "Network", "pills": ["signal", "person"],
+    "logs": [{ "label": "Network", "file": "network.log" }]
   },
   "web": { "panel": "web/Panel.svelte" }
 }

@@ -101,7 +101,7 @@
     </select>
   </label>
 
-  <p class="small muted">The mode picks the link; the More → Network switch on the goggles turns it on and off.</p>
+  <p class="small muted">The mode picks the link; the More → Tinkerglass → Apps → Network switch on the goggles turns it on and off.</p>
 
   {#if n.mode === "ap" && psk === "default"}
     <div class="note warn small" role="alert">
@@ -172,7 +172,7 @@
   </div>
 
   <p class="small muted">
-    Switch it on from More → Network on the goggles (the same switch turns it off); Screen Cast then streams over it. These settings apply at once: a link that is up comes up again with them.
+    Switch it on from More → Tinkerglass → Apps → Network on the goggles (the same switch turns it off); Screen Cast then streams over it. These settings apply at once: a link that is up comes up again with them.
     {#if n.mode === "ap"}The goggles' address on their hotspot is <span class="mono">{AP_ADDRESS}</span>.{:else}The goggles' address is given by your network (your router lists it).{/if}
     Watch Screen Cast with <code>tg screencast --discover</code>; its stream has no password, so anyone on this network can watch it.
   </p>

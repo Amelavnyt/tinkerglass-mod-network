@@ -737,6 +737,74 @@ function setDry(e: Env, program: string, text: string) {
   writeFileSync(join(e.root, "dry", program), text);
 }
 
+const statusFile = (e: Env) => join(e.run, "status");
+const statusText = (e: Env) => (existsSync(statusFile(e)) ? readFileSync(statusFile(e), "utf8") : "");
+
+test("Home status: the hotspot with its devices, a join with its signal, nothing once down", async () => {
+  const e = fakeRoot({ conf: "mode=ap\nap_ssid=Goggles 5\n" });
+  const up = fields(cli(e, "up").out);
+  const holder = `pid=${up.pid}\nstart=${up.start}\n`;
+  assert.equal(statusText(e), `${holder}tone=green\nvalue=Goggles 5\ndetail=192.168.4.1  ·  0 devices\nshort=Hotspot\ntag=AP\n` +
+    "glyph=router\npill=router green -\npill=person grey 0\n");
+  mkdirSync(join(e.root, "proc/net"), { recursive: true });
+  writeFileSync(join(e.root, "proc/net/arp"), "IP address       HW type     Flags       HW address            Mask     Device\n" +
+    "192.168.4.60     0x1         0x2         aa:bb:cc:dd:ee:01     *        wlan0\n" +
+    "192.168.4.61     0x1         0x0         00:00:00:00:00:00     *        wlan0\n" +
+    "192.168.4.62     0x1         0x2         aa:bb:cc:dd:ee:03     *        wlan0\n" +
+    "10.0.0.2         0x1         0x2         aa:bb:cc:dd:ee:04     *        rndis0\n");
+  writeFileSync(join(e.run, "dnsmasq.leases"), "1764940000 aa:bb:cc:dd:ee:01 192.168.4.60 laptop 01:aa\n1764940000 aa:bb:cc:dd:ee:03 192.168.4.62 * *\n");
+  await until("devices on Home", () => statusText(e).includes("device="));
+  assert.equal(statusText(e), `${holder}tone=green\nvalue=Goggles 5\ndetail=192.168.4.1  ·  2 devices\nshort=Hotspot\ntag=AP\n` +
+    "glyph=router\npill=router green -\npill=person green 2\ndevice=192.168.4.60\tlaptop\ndevice=192.168.4.62\t\n");
+  cli(e, "down");
+  assert.ok(!existsSync(statusFile(e)), "down: Home shows the idle reading");
+
+  const j = fakeRoot({ conf: "mode=join\nssid=Home Net\npsk=hunter2hunter2\n" });
+  const joined = fields(cli(j, "up").out);
+  setDry(j, "wpa_cli", "wpa_state=COMPLETED\nAVG_RSSI=-72\nFREQUENCY=2437\n");
+  await until("signal on Home", () => statusText(j).includes("dBm"));
+  assert.equal(statusText(j), `pid=${joined.pid}\nstart=${joined.start}\ntone=amber\nvalue=Home Net\ndetail=192.168.1.50  ·  -72 dBm\n` +
+    "short=Joined\ntag=JOIN\nglyph=signal\nlevel=2\npill=signal amber - 2\npill=person grey -\n");
+  setDry(j, "wpa_cli", "wpa_state=COMPLETED\nAVG_RSSI=-50\nFREQUENCY=2437\n");
+  await until("a strong signal", () => statusText(j).includes("level=4"));
+  assert.match(statusText(j), /^tone=green$/m);
+  process.kill(Number(joined.pid), "SIGKILL");
+  await until("holder gone", () => !running(Number(joined.pid)));
+  assert.match(statusText(j), new RegExp(`^pid=${joined.pid}\nstart=${joined.start}\n`), "a dead holder's status names it: Home reads it as idle");
+});
+
+test("Home status: a press that brings nothing up says why, until the next state change", () => {
+  const e = fakeRoot({ conf: "mode=join\n" });
+  assert.equal(cli(e, "toggle").code, 1);
+  assert.equal(statusText(e), "tone=red\nvalue=Could not start\ndetail=ssid must be 1 to 32 bytes\nshort=Failed\ntag=ERROR\nglyph=signal\n" +
+    "pill=signal red -\npill=person grey -\n");
+  assert.ok(!existsSync(stateFile(e)));
+  writeFileSync(e.conf, "mode=ap\n");
+  const up = fields(cli(e, "toggle").out);
+  assert.match(statusText(e), new RegExp(`^pid=${up.pid}\nstart=${up.start}\ntone=green\n`));
+  cli(e, "down");
+  assert.ok(!existsSync(statusFile(e)), "down: Home shows the idle reading");
+
+  const dji = fakeRoot({ conf: "mode=ap\n", procs: { 321: "hostapd" } });
+  assert.equal(cli(dji, "toggle").code, 1);
+  assert.match(statusText(dji), /^tone=red\nvalue=Could not start\ndetail=hostapd is already running \(pid 321\)/);
+});
+
+test("the failed starter still owns its reservation when it publishes the reason", async () => {
+  const e = fakeRoot({conf: "mode=join\n"});
+  const gate = join(e.run, "pause.home.fail");
+  writeFileSync(gate, "");
+  const p = spawn(CLI, ["toggle"], {env: envOf(e)});
+  const done = new Promise<number | null>(ok => p.once("close", ok));
+  try {
+    await until("publishing the refusal", () => existsSync(join(e.run, "home.fail.paused")));
+    assert.ok(existsSync(stateFile(e)), "a newer startup could otherwise publish before this error");
+    assert.equal(fields(readFileSync(stateFile(e), "utf8")).pid, String(p.pid));
+  } finally { rmSync(gate); await done; }
+  assert.match(statusText(e), /tone=red/);
+  assert.ok(!existsSync(stateFile(e)));
+});
+
 test("signal: join reads wpa_cli signal_poll (AVG_RSSI first) and gives band and channel", () => {
   const e = fakeRoot({ conf: "mode=join\nssid=home\npsk=password1\n" });
   cli(e, "up");
@@ -1590,6 +1658,7 @@ test("CLI: a new holder that cannot take the state lock at all publishes nothing
   rmSync(join(e.run, "pause.handoff"));
   assert.equal(await up, 1);
   assert.match(err, /cannot lock the network state to hand the link over: it was taken down again/);
+  assert.match(statusText(e), /tone=red\nvalue=Could not start\ndetail=cannot lock the network state/);
   assert.ok(!existsSync(stateFile(e)));
   assert.deepEqual(commands(e).slice(-2), RESET);
 });

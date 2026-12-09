@@ -80,6 +80,16 @@ int join_freq(const char *ifname, int *lo, int *hi) {
     return mhz;
 }
 
+int join_rssi(const char *ifname, int *dbm) {
+    char st[512], v[16], *end;
+    if (wpa_request(ifname, "signal_poll", "SIGNAL_POLL", st, sizeof st)) return 0;
+    if (!cfg_value(st, "AVG_RSSI", v, sizeof v) && !cfg_value(st, "RSSI", v, sizeof v)) return 0;
+    long d = strtol(v, &end, 10);
+    if (end == v || *end || d < -127 || d > 0) return 0;
+    *dbm = (int)d;
+    return 1;
+}
+
 /* A passive scan of every channel (it listens, it does not transmit) tells whether the network is there on a
  * channel the band leaves out. wpa_supplicant answers FAIL-BUSY while the last in-band scan runs. */
 static int why_not_found(const net_cfg_t *c, const char *ifname, const char *sock, char *err, size_t n) {
