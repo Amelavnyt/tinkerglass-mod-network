@@ -1,6 +1,6 @@
 {
   "schema": 3,
-  "sdk": "^1.0.0",
+  "sdk": "^1.1.0",
   "id": "network",
   "name": "Network",
   "version": "0.3.0",
