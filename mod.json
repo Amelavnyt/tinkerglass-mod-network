@@ -33,8 +33,8 @@
     "ap_ssid": { "type": "string", "label": "Hotspot name", "default": "tinkerglass", "live": true, "when": { "mode": "ap" }, "help": "1 to 32 bytes, no quotes or backslashes." },
     "ap_psk": { "type": "string", "label": "Hotspot password", "default": "tinkerglass", "live": true, "secret": true, "when": { "mode": "ap" }, "help": "8 to 63 ASCII characters; empty is open. Default is public: change it." },
     "hotspot_5g": { "type": "bool", "label": "5 GHz hotspot", "default": true, "live": true, "when": { "mode": "ap" }, "help": "On: channels 36 to 48. Off: use the 2.4 GHz hotspot channel. Check your local rules before outdoor use." },
-    "channel": { "type": "int", "label": "Hotspot 2.4 GHz channel", "default": 6, "min": 1, "max": 13, "step": 1, "live": true, "when": { "mode": "ap", "hotspot_5g": false } },
-    "channel_5g": { "type": "enum", "label": "Hotspot 5 GHz channel", "default": "36", "options": ["36", "40", "44", "48"], "live": true, "when": { "mode": "ap", "hotspot_5g": true } },
+    "channel": { "type": "int", "label": "2.4 GHz channel", "default": 6, "min": 1, "max": 13, "step": 1, "live": true, "when": { "mode": "ap", "hotspot_5g": false } },
+    "channel_5g": { "type": "enum", "label": "5 GHz channel", "default": "36", "options": ["36", "40", "44", "48"], "live": true, "when": { "mode": "ap", "hotspot_5g": true } },
     "band": { "type": "enum", "label": "Join band", "default": "both", "options": ["both", "5low", "5", "24"], "live": true, "when": { "mode": "join" }, "help": "Where to scan and join. both: 2.4 and 5 GHz. 5low: channels 36 to 48. 5: 5 GHz below 5.725 GHz. 24: 2.4 GHz only." },
     "country": { "type": "string", "label": "Hotspot country", "default": "US", "live": true, "when": { "mode": "ap" }, "help": "Set the country where you use the 5 GHz hotspot. Empty uses US, not a worldwide regulatory domain." }
   },

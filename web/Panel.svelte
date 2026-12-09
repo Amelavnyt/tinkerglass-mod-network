@@ -140,14 +140,14 @@
         <input id="network-hotspot-5g" type="checkbox" checked={n.hotspot_5g} disabled={locked} onchange={(e) => save("hotspot_5g", e.currentTarget.checked)} />
       </label>
       {#if n.hotspot_5g}
-        <label class="small field">Hotspot 5 GHz channel
+        <label class="small field">5 GHz channel
           <select id="network-channel-5g" value={n.channel_5g} disabled={locked} onchange={(e) => save("channel_5g", e.currentTarget.value)}>
             {#each CHANNELS_5G as c (c)}<option value={c}>{c}</option>{/each}
           </select>
           {#if refusals.channel_5g}<span class="err">The hotspot will not start: channel {n.channel_5g} {refusals.channel_5g}.</span>{/if}
         </label>
       {:else}
-        <label class="small field">Hotspot 2.4 GHz channel
+        <label class="small field">2.4 GHz channel
           <select id="network-channel" value={n.channel} disabled={locked} onchange={(e) => save("channel", Number(e.currentTarget.value))}>
             {#each channels as c (c)}<option value={c}>{c}</option>{/each}
           </select>
