@@ -341,6 +341,11 @@ static void hold(const state_t *held, const net_link_t *link, const net_cfg_t *c
         int moved = now.mode != asked->mode;
         eff = now;
         if (!moved && want) net_config_mode(&eff, cfg->mode);
+        if (now.source == CFG_UNREADABLE || eff.source == CFG_UNREADABLE ||
+            (now.source == CFG_ABSENT && asked->source == CFG_SAVED) || (eff.source == CFG_ABSENT && cfg->source == CFG_SAVED)) {
+            say("cannot read the complete network settings, taking the link down");
+            break;
+        }
         if (moved || !net_cfg_same(cfg, &eff)) {
             restarting = 1;
             if (moved) want = NULL;
@@ -503,7 +508,7 @@ static int cmd_up(const char *want, int restarting, int was) {
         if (was >= 0 && cfg.mode != (net_mode_t)was) want = NULL;
         was = -1;
         const net_cfg_t asked = cfg;
-        if (want) net_config_mode(&cfg, mode_parse(want));
+        if (want && cfg.source != CFG_UNREADABLE) net_config_mode(&cfg, mode_parse(want));
         const net_link_t *link = link_of(cfg.mode);
         state_t mine = { .kind = ST_STARTING, .pid = self.pid, .start = self.start, .since = (long)time(NULL) };
         snprintf(mine.link, sizeof mine.link, "%s", link->name);
@@ -880,7 +885,7 @@ static int cmd_status(int json) {
     s.kind = k;
     current_address(&s);
     net_config(&cfg);
-    const char *configured = mode_name(cfg.mode);
+    const char *configured = cfg.source == CFG_UNREADABLE ? "" : mode_name(cfg.mode);
     if (!json) {
         char extra[64];
         snprintf(extra, sizeof extra, "configured=%s\n", configured);

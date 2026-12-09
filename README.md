@@ -17,7 +17,8 @@ Mods ask this one for a link instead of running radio code themselves.
   daemons are never signalled, and `down` leaves the interface alone while they run.
 - **Security**: the default hotspot password is public; change `ap_psk` (8 to 63 ASCII characters).
   Names and passwords with quotes, backslashes or control characters are refused rather than
-  escaped.
+  escaped. Unreadable or oversized settings do not start a link. If the saved settings disappear
+  while connected, the link stops instead of switching to the default hotspot.
 
 ## Settings (`tg network`, the app's Network panel, the goggles' settings)
 

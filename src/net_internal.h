@@ -11,12 +11,14 @@
 #include <sys/types.h>
 
 typedef enum { NET_AP, NET_JOIN } net_mode_t;
+typedef enum { CFG_SAVED, CFG_ABSENT, CFG_UNREADABLE } cfg_source_t;
 
 /* where the Wi-Fi radio may scan, join and host (wifi_band.c); both: anywhere the driver allows */
 typedef enum { BAND_AUTO, BAND_5LOW, BAND_5, BAND_24 } wifi_band_t;
 
 typedef struct {
     net_mode_t mode;
+    cfg_source_t source;
     char ssid[64];
     char psk[96];
     int channel;                /* ap only: channel_5g when set, else channel */

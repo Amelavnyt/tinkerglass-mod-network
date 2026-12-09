@@ -3,8 +3,12 @@
  * accept unescaped. */
 #define _GNU_SOURCE
 #include <ctype.h>
+#include <errno.h>
+#include <fcntl.h>
 #include <stdio.h>
 #include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
 
 #include "net_internal.h"
 #include "tg_contract.h"
@@ -60,8 +64,25 @@ const char *mode_name(net_mode_t m) { return m == NET_JOIN ? "join" : "ap"; }
 /* "off" was a mode until the Network mod's 0.3.0: the switch is the only on/off now, so a stored off (or anything unknown) is the default */
 net_mode_t mode_parse(const char *s) { return !strcmp(s, "join") ? NET_JOIN : NET_AP; }
 
-/* One read of the file for all settings: a writer replaces it (rename) at any time, and two reads could mix
- * the network of one version with the band of another. mode < 0: the configured one. */
+static cfg_source_t config_text(const char *path, char *text, size_t cap) {
+    text[0] = 0;
+    int fd = open(path, O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_NOFOLLOW);
+    if (fd < 0) return errno == ENOENT ? CFG_ABSENT : CFG_UNREADABLE;
+    struct stat st;
+    size_t used = 0;
+    int ok = fstat(fd, &st) == 0 && S_ISREG(st.st_mode);
+    while (ok && used < cap) {
+        ssize_t n = read(fd, text + used, cap - used);
+        if (n < 0 && errno == EINTR) continue;
+        if (n <= 0) { ok = !n; break; }
+        used += (size_t)n;
+    }
+    close(fd);
+    if (!ok || used == cap || memchr(text, 0, used)) return CFG_UNREADABLE;
+    text[used] = 0;
+    return CFG_SAVED;
+}
+
 static void config_load(net_cfg_t *c, int mode) {
     memset(c, 0, sizeof *c);
     c->channel = DEFAULT_CHANNEL;
@@ -70,8 +91,8 @@ static void config_load(net_cfg_t *c, int mode) {
     const char *env = getenv("TG_CONFIG_FILE");
     if (env && *env) snprintf(path, sizeof path, "%s", env);
     else sys_path(path, sizeof path, "%s/" TG_NETWORK_MOD ".conf", TG_PATH_CONFIG);
-    text[0] = 0;
-    sys_read(path, text, sizeof text);
+    c->source = config_text(path, text, sizeof text);
+    if (c->source == CFG_UNREADABLE) return;
     c->mode = mode >= 0 ? (net_mode_t)mode : cfg_value(text, "mode", v, sizeof v) ? mode_parse(v) : NET_AP;
     int ap = c->mode == NET_AP;
     snprintf(c->ssid, sizeof c->ssid, "%s", ap ? DEFAULT_SSID : "");
@@ -100,6 +121,7 @@ static int bad_text(const char *s, int ascii) {
 }
 
 int net_cfg_check(const net_cfg_t *c, char *err, size_t n) {
+    if (c->source == CFG_UNREADABLE) return net_fail(err, n, "cannot read the complete network settings");
     size_t sl = strlen(c->ssid), pl = strlen(c->psk);
     if (sl < 1 || sl > TG_WIFI_SSID_MAX) return net_fail(err, n, "ssid must be 1 to %d bytes", TG_WIFI_SSID_MAX);
     if (bad_text(c->ssid, 0)) return net_fail(err, n, "ssid cannot contain quotes, backslashes or control characters");

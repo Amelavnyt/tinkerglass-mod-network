@@ -98,6 +98,16 @@ test("config: the values of 0.2.0 still read: mode off is the hotspot, band auto
   assert.match(read("mode=mesh\n"), /^mode=ap /);
 });
 
+test("a settings read error cannot start a hotspot with the public password", () => {
+  const unreadable = fakeRoot();
+  mkdirSync(unreadable.conf);
+  const oversize = fakeRoot({ conf: "#".repeat(9000) + "\nmode=join\n" });
+  for (const e of [unreadable, oversize]) {
+    assert.match(drive(e, "up")[0], /^rc=-1 .*settings/i);
+    assert.deepEqual(commands(e), []);
+  }
+});
+
 test("config: fresh hotspots prefer 36; legacy off and an explicit toggle select 2.4 GHz", () => {
   const conf = (c5: string) => drive(fakeRoot({ conf: `channel=11\nchannel_5g=${c5}\n` }), "config")[0];
   for (const c5 of ["36", "40", "44", "48"]) assert.match(conf(c5), new RegExp(` channel=${c5} `), c5);
@@ -647,6 +657,17 @@ test("CLI: a failed bring-up leaves no state; a bad name is refused before anyth
   assert.match(r.err, /ssid cannot contain/);
   assert.ok(!existsSync(stateFile(e)));
   assert.deepEqual(commands(e), []);
+});
+
+test("removing a running join's settings does not replace it with the default hotspot", async () => {
+  const e = fakeRoot({ conf: "mode=join\nssid=Home Net\npsk=secret123\n" });
+  try {
+    assert.equal(fields(cli(e, "up").out).mode, "join");
+    rmSync(e.conf);
+    await until("link down", () => !existsSync(stateFile(e)));
+    assert.ok(!commands(e).some((s) => s.startsWith("/system/bin/hostapd ")));
+    assert.ok(!readFileSync(join(e.run, "network.log"), "utf8").includes("bring it up with them"));
+  } finally { cli(e, "down"); }
 });
 
 test("CLI: a link that fails while it comes up is undone and leaves no state", () => {
