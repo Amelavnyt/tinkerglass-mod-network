@@ -7,20 +7,21 @@ import { fileURLToPath } from "node:url";
 import { linuxC } from "../../../host/testing.ts";
 import { tmpDir } from "../../../host/leftovers.ts";
 import manifest from "../mod.json" with { type: "json" };
-import { device } from "../../../host/core/src/contract.ts";
+import contract from "../contract.json" with { type: "json" };
 
 const { after, before, test } = linuxC;
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SRC = resolve(HERE, "../src");
 const SDK = resolve(HERE, "../../../device/sdk");
+const GEN = resolve(HERE, "../gen");
 const TMP = tmpDir("network-");
 const BIN = join(TMP, "wifi_driver");
 // the holder is found by its comm, the program's name
 const CLI = join(TMP, "network");
 
 before(() => {
-  const flags = ["-O1", "-Wall", "-Wextra", "-Werror", "-std=gnu11", "-DTG_WIFI_HOST_TEST", "-I", SDK, "-I", SRC];
+  const flags = ["-O1", "-Wall", "-Wextra", "-Werror", "-std=gnu11", "-DTG_WIFI_HOST_TEST", "-I", SDK, "-I", GEN, "-I", SRC];
   const units = readdirSync(SRC).filter((f) => f.endsWith(".c")).map((f) => join(SRC, f));
   execFileSync("cc", [...flags, "-o", BIN, ...units.filter((f) => !f.endsWith("net_main.c")), join(HERE, "wifi_driver.c")]);
   execFileSync("cc", [...flags, "-o", CLI, ...units]);
@@ -83,7 +84,7 @@ const file = (e: Env, name: string) => readFileSync(join(e.run, name), "utf8");
 test("config: defaults (mod.json's) without a file; valid values; bad ones fall back; first duplicate wins", () => {
   const d = Object.fromEntries(Object.entries(manifest.config).map(([k, f]) => [k, f.default]));
   const defaults = `mode=${d.mode} ssid=${d.ap_ssid} psk=${d.ap_psk} channel=${d.channel_5g} band=${d.band} country=${d.country}`;
-  assert.deepEqual([d.mode, d.hotspot_5g, d.channel, d.channel_5g, d.band, d.country], ["ap", true, 6, "36", "both", device.wifi.fallback_country]);
+  assert.deepEqual([d.mode, d.hotspot_5g, d.channel, d.channel_5g, d.band, d.country], ["ap", true, 6, "36", "both", contract.wifi.fallback_country]);
   assert.deepEqual(drive(fakeRoot(), "config"), [defaults]);
   const e = fakeRoot({ conf: "mode=join\nssid=My Home\npsk=\nchannel=20\nssid=other\nband=5low\ncountry=DE\n" });
   assert.deepEqual(drive(e, "config"), ["mode=join ssid=My Home psk= channel=13 band=5low country=DE"]);

@@ -18,6 +18,7 @@
 
 #include "net_internal.h"
 #include "tg_contract.h"
+#include "tg_network_contract.h"
 #include "tg_status.h"
 
 enum { EXIT_FAIL = 1, EXIT_USAGE = 2 };

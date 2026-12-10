@@ -12,6 +12,7 @@
 
 #include "net_internal.h"
 #include "tg_contract.h"
+#include "tg_network_contract.h"
 
 #define SCAN_EVERY_MS 6000
 #define PASSIVE_SCAN_MS 5000

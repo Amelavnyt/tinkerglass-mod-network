@@ -1,6 +1,6 @@
 // The network mod's settings (mod.json `config`), checked as the program checks them
 // (src/net_config.c). Shared by the panel and `tg network`.
-import { device } from "#core/contract.ts";
+import contract from "../contract.json" with { type: "json" };
 import manifest from "../mod.json" with { type: "json" };
 
 /** Which link the switch brings up; there is no off: the switch is the only on/off. */
@@ -37,12 +37,12 @@ export const DEFAULTS: Network = {
   channel_5g: c.channel_5g.default, band: c.band.default as Band, country: c.country.default,
 };
 /** The goggles' address on their own hotspot. */
-export const AP_ADDRESS = device.wifi.ap_address;
-export const FALLBACK_COUNTRY = device.wifi.fallback_country;
-const countries = new Set(device.wifi.iso_countries.split(" "));
+export const AP_ADDRESS = contract.wifi.ap_address;
+export const FALLBACK_COUNTRY = contract.wifi.fallback_country;
+const countries = new Set(contract.wifi.iso_countries.split(" "));
 export const LIMITS = {
-  ssidMax: device.wifi.ssid_max, pskMin: device.wifi.psk_min, pskMax: device.wifi.psk_max,
-  channelMin: device.wifi.channel_min, channelMax: device.wifi.channel_max,
+  ssidMax: contract.wifi.ssid_max, pskMin: contract.wifi.psk_min, pskMax: contract.wifi.psk_max,
+  channelMin: contract.wifi.channel_min, channelMax: contract.wifi.channel_max,
 };
 
 /** The channel the hotspot runs on, as the program picks it. */

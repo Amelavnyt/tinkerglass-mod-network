@@ -12,6 +12,7 @@
 
 #include "net_internal.h"
 #include "tg_contract.h"
+#include "tg_network_contract.h"
 
 #define DEFAULT_SSID "tinkerglass"
 #define DEFAULT_PSK "tinkerglass"

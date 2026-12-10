@@ -15,6 +15,7 @@
 
 #include "net_internal.h"
 #include "tg_contract.h"
+#include "tg_network_contract.h"
 
 static const char *const DAEMONS[] = { "hostapd", "dnsmasq", "wpa_supplicant" };
 #define NDAEMONS (sizeof DAEMONS / sizeof *DAEMONS)

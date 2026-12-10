@@ -15,6 +15,7 @@
 
 #include "net_internal.h"
 #include "tg_contract.h"
+#include "tg_network_contract.h"
 
 #define RESET_MS 500
 
