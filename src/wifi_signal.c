@@ -7,6 +7,7 @@
 
 #include "net_internal.h"
 #include "tg_contract.h"
+#include "tg_network_contract.h"
 
 static const char *find_key(const char *text, const char *key) {
     size_t k = strlen(key);

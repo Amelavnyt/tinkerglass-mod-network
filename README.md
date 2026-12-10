@@ -92,7 +92,7 @@ receiver. The default 5 GHz hotspot stays clear of both 2.4 GHz and the 5.725 to
   centre implies 80+80 MHz. Without either hint only the primary's 20 MHz can be checked. When
   the firmware roams outside the band the holder takes the link down.
 - **5 GHz hotspot**: with no override, hostapd uses `US` (`wifi.fallback_country` in
-  `contract/device.json`). US/channel 36 is a known working combination on these goggles,
+  `contract.json`). US/channel 36 is a known working combination on these goggles,
   **not a worldwide regulatory domain**. There is no country detection or setup step. The CLI
   and panel show the configured country; `network status --json` reports the live link's `country`.
 - **Local rules:** channels 36 to 48 are low-power, indoor-only in some regions. You are responsible
@@ -230,7 +230,7 @@ daemons, because `wifi_down()` stops every daemon recorded in the run directory 
 
 ## Wi-Fi bring-up
 
-`src/wifi*.c`; paths, tools and timeouts under `wifi` in `contract/device.json`.
+`src/wifi*.c`; paths, tools and timeouts under `wifi` in `contract.json`.
 
 - When no `wlan*` interface exists it makes sure `/data/misc/wifi/wifi_board_config.ini` exists
   (the driver reads it at load; copied once from `/vendor/firmware/wifi_board_ww.ini`, as DJI's

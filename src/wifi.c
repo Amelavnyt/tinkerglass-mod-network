@@ -7,6 +7,7 @@
 
 #include "net_internal.h"
 #include "tg_contract.h"
+#include "tg_network_contract.h"
 
 static char g_if[IFNAMSIZ];
 static int g_used;                      /* wifi_up configured g_if: wifi_down takes it down */
