@@ -84,7 +84,7 @@ const file = (e: Env, name: string) => readFileSync(join(e.run, name), "utf8");
 test("config: defaults (mod.json's) without a file; valid values; bad ones fall back; first duplicate wins", () => {
   const d = Object.fromEntries(Object.entries(manifest.config).map(([k, f]) => [k, f.default]));
   const defaults = `mode=${d.mode} ssid=${d.ap_ssid} psk=${d.ap_psk} channel=${d.channel_5g} band=${d.band} country=${d.country}`;
-  assert.deepEqual([d.mode, d.hotspot_5g, d.channel, d.channel_5g, d.band, d.country], ["ap", true, 6, "36", "both", contract.wifi.fallback_country]);
+  assert.deepEqual([d.mode, d.hotspot_5g, d.channel, d.channel_5g, d.band, d.country], ["hotspot", true, 6, "36", "both", contract.wifi.fallback_country]);
   assert.deepEqual(drive(fakeRoot(), "config"), [defaults]);
   const e = fakeRoot({ conf: "mode=join\nssid=My Home\npsk=\nchannel=20\nssid=other\nband=5low\ncountry=DE\n" });
   assert.deepEqual(drive(e, "config"), ["mode=join ssid=My Home psk= channel=13 band=5low country=DE"]);
@@ -92,11 +92,12 @@ test("config: defaults (mod.json's) without a file; valid values; bad ones fall 
   assert.deepEqual(drive(f, "config"), [defaults.replace(/country=US$/, "country=")]);
 });
 
-test("config: the values of 0.2.0 still read: mode off is the hotspot, band auto is both", () => {
+test("config: older values still read: mode off and ap are the hotspot, band auto is both", () => {
   const read = (conf: string) => drive(fakeRoot({ conf }), "config")[0];
-  assert.match(read("mode=off\nband=auto\n"), /^mode=ap .* band=both /);
+  assert.match(read("mode=off\nband=auto\n"), /^mode=hotspot .* band=both /);
   assert.match(read("mode=join\nband=24\n"), /^mode=join .* band=24 /);
-  assert.match(read("mode=mesh\n"), /^mode=ap /);
+  assert.match(read("mode=mesh\n"), /^mode=hotspot /);
+  assert.match(read("mode=ap\n"), /^mode=hotspot /, "ap was the stored name of the hotspot");
 });
 
 test("a settings read error cannot start a hotspot with the public password", () => {
@@ -121,13 +122,13 @@ test("config: fresh hotspots prefer 36; legacy off and an explicit toggle select
 test("config: the program takes exactly mod.json's hotspot channels and bands", () => {
   const e = fakeRoot();
   const { channel, channel_5g, band } = manifest.config;
-  for (let ch = channel.min; ch <= channel.max; ch++) assert.match(drive(e, "cfg", "ap", "net", "secret123", String(ch), "both", "US")[0], /^rc=0 /, String(ch));
-  for (const ch of channel_5g.options.filter((o) => o !== "off")) assert.match(drive(e, "cfg", "ap", "net", "secret123", ch, "both", "US")[0], /^rc=0 /, ch);
+  for (let ch = channel.min; ch <= channel.max; ch++) assert.match(drive(e, "cfg", "hotspot", "net", "secret123", String(ch), "both", "US")[0], /^rc=0 /, String(ch));
+  for (const ch of channel_5g.options.filter((o) => o !== "off")) assert.match(drive(e, "cfg", "hotspot", "net", "secret123", ch, "both", "US")[0], /^rc=0 /, ch);
   for (const b of band.options) assert.match(drive(fakeRoot({ conf: `band=${b}\n` }), "config")[0], new RegExp(` band=${b} `));
 });
 
 test("AP: hostapd and dnsmasq configs, and the commands in order", () => {
-  const e = fakeRoot({ conf: "mode=ap\nap_ssid=Goggles 5\nap_psk=secret123\nssid=home\npsk=joinpass1\nhotspot_5g=0\nchannel=11\n" });
+  const e = fakeRoot({ conf: "mode=hotspot\nap_ssid=Goggles 5\nap_psk=secret123\nssid=home\npsk=joinpass1\nhotspot_5g=0\nchannel=11\n" });
   assert.deepEqual(drive(e, "up"), ["rc=0 wlan0", "ip=192.168.4.1"]);
   assert.equal(file(e, "hostapd.conf"),
     `interface=wlan0\ndriver=nl80211\nctrl_interface=${e.run}/sockets\nssid=Goggles 5\nhw_mode=g\nchannel=11\n` +
@@ -150,39 +151,39 @@ test("AP: hostapd and dnsmasq configs, and the commands in order", () => {
 });
 
 test("AP: an empty psk is an open network", () => {
-  const e = fakeRoot({ conf: "mode=ap\nap_psk=\n" });
+  const e = fakeRoot({ conf: "mode=hotspot\nap_psk=\n" });
   assert.deepEqual(drive(e, "up"), ["rc=0 wlan0", "ip=192.168.4.1"]);
   assert.ok(!file(e, "hostapd.conf").includes("wpa"));
 });
 
 test("AP on 5 GHz: hostapd receives the saved country or the contract fallback; 2.4 GHz needs neither", () => {
-  const e = fakeRoot({ conf: "mode=ap\npsk=secret123\nchannel_5g=36\ncountry=US\n" });
+  const e = fakeRoot({ conf: "mode=hotspot\npsk=secret123\nchannel_5g=36\ncountry=US\n" });
   assert.deepEqual(drive(e, "up"), ["rc=0 wlan0", "ip=192.168.4.1"]);
   assert.match(file(e, "hostapd.conf"), /\nhw_mode=a\nchannel=36\ncountry_code=US\nieee80211d=1\nieee80211n=1\n/);
-  const de = fakeRoot({ conf: "mode=ap\nchannel=6\nchannel_5g=44\ncountry=DE\n" });
+  const de = fakeRoot({ conf: "mode=hotspot\nchannel=6\nchannel_5g=44\ncountry=DE\n" });
   drive(de, "up");
   assert.match(file(de, "hostapd.conf"), /\nhw_mode=a\nchannel=44\ncountry_code=DE\n/);
-  const g = fakeRoot({ conf: "mode=ap\nchannel=6\nchannel_5g=off\ncountry=DE\n" });
+  const g = fakeRoot({ conf: "mode=hotspot\nchannel=6\nchannel_5g=off\ncountry=DE\n" });
   drive(g, "up");
   assert.match(file(g, "hostapd.conf"), /\nhw_mode=g\nchannel=6\nieee80211n=1\n/);
   assert.ok(!file(g, "hostapd.conf").includes("country"));
-  const none = fakeRoot({ conf: "mode=ap\nchannel_5g=40\ncountry=\n" });
+  const none = fakeRoot({ conf: "mode=hotspot\nchannel_5g=40\ncountry=\n" });
   assert.match(drive(none, "up")[0], /^rc=0/);
   assert.match(file(none, "hostapd.conf"), /^country_code=US$/m);
-  const unknown = fakeRoot({ conf: "mode=ap\nchannel_5g=40\ncountry=ZZ\n" });
+  const unknown = fakeRoot({ conf: "mode=hotspot\nchannel_5g=40\ncountry=ZZ\n" });
   assert.match(drive(unknown, "up")[0], /^rc=-2 .*needs country/);
   assert.deepEqual(commands(unknown), []);
 });
 
 test("AP: join band never overrides the hotspot toggle", () => {
-  const e = fakeRoot({ conf: "mode=ap\nchannel=6\nband=5low\n" });
+  const e = fakeRoot({ conf: "mode=hotspot\nchannel=6\nband=5low\n" });
   assert.match(drive(e, "up")[0], /^rc=0 /);
-  const f = fakeRoot({ conf: "mode=ap\nchannel_5g=36\ncountry=US\nband=24\n" });
+  const f = fakeRoot({ conf: "mode=hotspot\nchannel_5g=36\ncountry=US\nband=24\n" });
   assert.match(drive(f, "up")[0], /^rc=0 /);
   assert.match(file(f, "hostapd.conf"), /^channel=36$/m);
-  assert.match(drive(fakeRoot({ conf: "mode=ap\nchannel_5g=44\nband=5low\ncountry=US\n" }), "up")[0], /^rc=0 /);
-  assert.match(drive(fakeRoot({ conf: "mode=ap\nchannel_5g=48\nband=5\ncountry=US\n" }), "up")[0], /^rc=0 /);
-  assert.match(drive(fakeRoot({ conf: "mode=ap\nchannel=11\nband=24\n" }), "up")[0], /^rc=0 /);
+  assert.match(drive(fakeRoot({ conf: "mode=hotspot\nchannel_5g=44\nband=5low\ncountry=US\n" }), "up")[0], /^rc=0 /);
+  assert.match(drive(fakeRoot({ conf: "mode=hotspot\nchannel_5g=48\nband=5\ncountry=US\n" }), "up")[0], /^rc=0 /);
+  assert.match(drive(fakeRoot({ conf: "mode=hotspot\nchannel=11\nband=24\n" }), "up")[0], /^rc=0 /);
 });
 
 test("JOIN: wpa_supplicant config, udhcpc with this program as its script, commands; open network uses key_mgmt=NONE", () => {
@@ -303,7 +304,7 @@ test("band: warnings for the O3's bands only", () => {
 
 test("a running hostapd or wpa_supplicant is never touched: refused with its pid", () => {
   for (const comm of ["hostapd", "wpa_supplicant"]) {
-    const e = fakeRoot({ conf: "mode=ap\n", procs: { 321: comm, 322: "dji_network" } });
+    const e = fakeRoot({ conf: "mode=hotspot\n", procs: { 321: comm, 322: "dji_network" } });
     const [line] = drive(e, "up");
     assert.match(line, new RegExp(`^rc=-3 ${comm} is already running \\(pid 321\\).*nothing was touched`), "NET_FAIL_BUSY");
     assert.deepEqual(commands(e), []);
@@ -311,24 +312,24 @@ test("a running hostapd or wpa_supplicant is never touched: refused with its pid
 });
 
 test("a zombie DJI hostapd no longer owns the radio", () => {
-  const e = fakeRoot({ conf: "mode=ap\n", procs: { 321: { comm: "hostapd", start: 4242, state: "Z" } } });
+  const e = fakeRoot({ conf: "mode=hotspot\n", procs: { 321: { comm: "hostapd", start: 4242, state: "Z" } } });
   assert.match(drive(e, "up")[0], /^rc=0 /);
 });
 
 test("bad ssid, psk and channel are refused before anything runs", () => {
   const bad: [string[], RegExp][] = [
-    [["ap", "x".repeat(33), "secret123", "6"], /ssid must be 1 to 32 bytes/],
-    [["ap", "", "secret123", "6"], /ssid must be 1 to 32 bytes/],
-    [["ap", "a\"b", "secret123", "6"], /ssid cannot contain/],
+    [["hotspot", "x".repeat(33), "secret123", "6"], /ssid must be 1 to 32 bytes/],
+    [["hotspot", "", "secret123", "6"], /ssid must be 1 to 32 bytes/],
+    [["hotspot", "a\"b", "secret123", "6"], /ssid cannot contain/],
     [["join", "a\\b", "secret123", "6"], /ssid cannot contain/],
-    [["ap", "a\nb", "secret123", "6"], /ssid cannot contain/],
-    [["ap", "net", "short", "6"], /psk must be empty/],
-    [["ap", "net", "x".repeat(64), "6"], /psk must be empty/],
+    [["hotspot", "a\nb", "secret123", "6"], /ssid cannot contain/],
+    [["hotspot", "net", "short", "6"], /psk must be empty/],
+    [["hotspot", "net", "x".repeat(64), "6"], /psk must be empty/],
     [["join", "net", "pass\"word1", "6"], /psk cannot contain/],
-    [["ap", "net", "secret123", "14"], /channel must be 1 to 13 \(2\.4 GHz\) or 36, 40, 44 or 48 \(5 GHz\)/],
-    [["ap", "net", "secret123", "0"], /channel must be 1 to 13/],
-    [["ap", "net", "secret123", "52"], /channel must be 1 to 13/],
-    [["ap", "net", "secret123", "149"], /channel must be 1 to 13/],
+    [["hotspot", "net", "secret123", "14"], /channel must be 1 to 13 \(2\.4 GHz\) or 36, 40, 44 or 48 \(5 GHz\)/],
+    [["hotspot", "net", "secret123", "0"], /channel must be 1 to 13/],
+    [["hotspot", "net", "secret123", "52"], /channel must be 1 to 13/],
+    [["hotspot", "net", "secret123", "149"], /channel must be 1 to 13/],
   ];
   for (const [args, re] of bad) {
     const e = fakeRoot();
@@ -339,14 +340,14 @@ test("bad ssid, psk and channel are refused before anything runs", () => {
 });
 
 test("AP: an ssid line that reads like the state is not the state", () => {
-  const e = fakeRoot({ conf: "mode=ap\nap_ssid=state=ENABLED\n" });
+  const e = fakeRoot({ conf: "mode=hotspot\nap_ssid=state=ENABLED\n" });
   setDry(e, "hostapd_cli", "ssid[0]=state=ENABLED\nstate=DISABLED\n");
   assert.match(drive(e, "up")[0], /^rc=-1 /);
   assert.ok(!commands(e).some((l) => l.includes("dnsmasq")));
 });
 
 test("without an interface: the board ini is created once, never over DJI's, then the module is loaded", () => {
-  const e = fakeRoot({ iface: false, conf: "mode=ap\n" });
+  const e = fakeRoot({ iface: false, conf: "mode=hotspot\n" });
   assert.deepEqual(drive(e, "up"), ["rc=0 wlan0", "ip=192.168.4.1"]);
   assert.equal(readFileSync(join(e.root, "data/misc/wifi/wifi_board_config.ini"), "utf8"), "world\n");
   // no other name ever appeared in DJI's directory: the copy was unnamed until it became the INI
@@ -355,15 +356,15 @@ test("without an interface: the board ini is created once, never over DJI's, the
     "/system/bin/insmod /system/lib/modules/cfg80211.ko",
     "/system/bin/insmod /system/lib/modules/sprdwl_ng.ko",
   ]);
-  const d = fakeRoot({ iface: false, boardIni: true, conf: "mode=ap\n" });
+  const d = fakeRoot({ iface: false, boardIni: true, conf: "mode=hotspot\n" });
   drive(d, "up");
   assert.equal(readFileSync(join(d.root, "data/misc/wifi/wifi_board_config.ini"), "utf8"), "dji\n");
-  const loaded = fakeRoot({ iface: false, conf: "mode=ap\n" });
+  const loaded = fakeRoot({ iface: false, conf: "mode=hotspot\n" });
   mkdirSync(join(loaded.root, "sys/module/sprdwl_ng"), { recursive: true });
   mkdirSync(join(loaded.root, "sys/module/cfg80211"), { recursive: true });
   drive(loaded, "up");
   assert.ok(!commands(loaded).some((l) => l.includes("insmod")));
-  const noDir = fakeRoot({ iface: false, conf: "mode=ap\n" });
+  const noDir = fakeRoot({ iface: false, conf: "mode=hotspot\n" });
   rmSync(join(noDir.root, "data/misc/wifi"), { recursive: true });
   assert.match(drive(noDir, "up")[0], /^rc=-1 cannot write \/data\/misc\/wifi\/wifi_board_config\.ini/);
   assert.ok(!existsSync(join(noDir.root, "data/misc/wifi")), "DJI's directory is not created");
@@ -372,7 +373,7 @@ test("without an interface: the board ini is created once, never over DJI's, the
 
 test("stale daemons of ours are stopped by pidfile first; a foreign process of the same name is not", () => {
   const ours = (comm: string): Proc => ({ comm, start: 777, conf: true });
-  const e = fakeRoot({ conf: "mode=ap\n", procs: { 555: ours("hostapd"), 556: ours("dnsmasq"), 600: "sh" }, pidfiles: { "hostapd.pid": "555 777", "dnsmasq.pid": "556 777", "wpa_supplicant.pid": "600 777" } });
+  const e = fakeRoot({ conf: "mode=hotspot\n", procs: { 555: ours("hostapd"), 556: ours("dnsmasq"), 600: "sh" }, pidfiles: { "hostapd.pid": "555 777", "dnsmasq.pid": "556 777", "wpa_supplicant.pid": "600 777" } });
   assert.deepEqual(drive(e, "up"), ["rc=0 wlan0", "ip=192.168.4.1"]);
   assert.deepEqual(commands(e).slice(0, 2), ["kill hostapd 555", "kill dnsmasq 556"]);
   assert.ok(!commands(e).some((l) => l.includes("kill") && l.includes("600")));
@@ -385,7 +386,7 @@ test("a pidfile does not prove ownership: a reused pid (other start time), DJI's
     ["no start time recorded", { comm: "hostapd", start: 777, conf: true }, "555"],
   ];
   for (const [why, proc, pidfile] of cases) {
-    const e = fakeRoot({ conf: "mode=ap\n", procs: { 555: proc }, pidfiles: { "hostapd.pid": pidfile } });
+    const e = fakeRoot({ conf: "mode=hotspot\n", procs: { 555: proc }, pidfiles: { "hostapd.pid": pidfile } });
     const [line] = drive(e, "up");
     assert.match(line, /^rc=-3 hostapd is already running \(pid 555\)/, why);
     assert.deepEqual(commands(e), [], why);
@@ -394,10 +395,10 @@ test("a pidfile does not prove ownership: a reused pid (other start time), DJI's
 });
 
 test("down is idempotent; it touches the interface only when we brought it up; configs with the psk are removed", () => {
-  const idle = fakeRoot({ conf: "mode=ap\n" });
+  const idle = fakeRoot({ conf: "mode=hotspot\n" });
   assert.deepEqual(drive(idle, "down"), ["down"]);
   assert.deepEqual(commands(idle), []);
-  const e = fakeRoot({ conf: "mode=ap\n" });
+  const e = fakeRoot({ conf: "mode=hotspot\n" });
   drive(e, "updown");
   const cmds = commands(e);
   assert.deepEqual(cmds.slice(-2), ["/system/bin/ip addr flush dev wlan0", "/system/bin/ip link set wlan0 down"]);
@@ -479,7 +480,7 @@ test("the lease: the script records it, the holder renews the same address at ha
 });
 
 test("a daemon whose pidfile cannot be written is stopped and the bring-up fails: teardown finds only what is recorded", () => {
-  const e = fakeRoot({ conf: "mode=ap\n", procs: { 556: { comm: "dnsmasq", start: 777, conf: true } } });
+  const e = fakeRoot({ conf: "mode=hotspot\n", procs: { 556: { comm: "dnsmasq", start: 777, conf: true } } });
   mkdirSync(join(e.run, "dnsmasq.pid"));
   const [line] = drive(e, "up");
   assert.match(line, /^rc=-1 cannot record dnsmasq \(pid 556\)/);
@@ -568,13 +569,13 @@ const startTime = (pid: number) => Number(readFileSync(`/proc/${pid}/stat`, "utf
 const stateFile = (e: Env) => join(e.run, "network.state");
 const withoutChanged = (s: Record<string, string>) => Object.fromEntries(Object.entries(s).filter(([k]) => k !== "changed"));
 
-test("CLI: up ap prints the state, leaves a holder process and the state file; up again changes nothing; down ends it", () => {
-  const e = fakeRoot({ conf: "mode=ap\nap_ssid=Goggles 5\nap_psk=secret123\n" });
+test("CLI: up hotspot prints the state, leaves a holder process and the state file; up again changes nothing; down ends it", () => {
+  const e = fakeRoot({ conf: "mode=hotspot\nap_ssid=Goggles 5\nap_psk=secret123\n" });
   const up = cli(e, "up");
   assert.equal(up.code, 0, up.err);
   const s = fields(up.out);
   assert.deepEqual({ ...s, pid: "", start: "", since: "" },
-    { state: "up", link: "wifi", mode: "ap", pid: "", start: "", interface: "wlan0", address: "192.168.4.1", ssid: "Goggles 5", since: "", band: "both", country: "US", changed: "1" });
+    { state: "up", link: "wifi", mode: "hotspot", pid: "", start: "", interface: "wlan0", address: "192.168.4.1", ssid: "Goggles 5", since: "", band: "both", country: "US", changed: "1" });
   const pid = Number(s.pid);
   assert.ok(running(pid));
   assert.equal(readFileSync(`/proc/${pid}/comm`, "utf8").trim(), "network");
@@ -592,17 +593,17 @@ test("CLI: up ap prints the state, leaves a holder process and the state file; u
   const again = cli(e, "up");
   assert.equal(again.code, 0);
   assert.deepEqual(fields(again.out), { ...s, changed: "0" });
-  assert.equal(cli(e, "up", "ap").code, 0);
+  assert.equal(cli(e, "up", "hotspot").code, 0);
   const other = cli(e, "up", "join");
   assert.equal(other.code, 1);
-  assert.match(other.err, /already up as ap: run `network down` before `network up join`/);
+  assert.match(other.err, /already up as hotspot: run `network down` before `network up join`/);
   assert.equal(commands(e).length, before);
 
-  assert.deepEqual(fields(cli(e, "status").out), { ...withoutChanged(s), configured: "ap" });
+  assert.deepEqual(fields(cli(e, "status").out), { ...withoutChanged(s), configured: "hotspot" });
   const json = JSON.parse(cli(e, "status", "--json").out);
   assert.deepEqual(json, {
-    state: "up", link: "wifi", mode: "ap", pid, interface: "wlan0", address: "192.168.4.1", ssid: "Goggles 5", since: Number(s.since),
-    band_setting: "both", allowed_mhz: null, band: "5", channel: 36, freq_mhz: 5180, band_warning: null, configured: "ap", country: "US",
+    state: "up", link: "wifi", mode: "hotspot", pid, interface: "wlan0", address: "192.168.4.1", ssid: "Goggles 5", since: Number(s.since),
+    band_setting: "both", allowed_mhz: null, band: "5", channel: 36, freq_mhz: 5180, band_warning: null, configured: "hotspot", country: "US",
   });
 
   const down = cli(e, "down");
@@ -616,7 +617,7 @@ test("CLI: up ap prints the state, leaves a holder process and the state file; u
   assert.deepEqual(JSON.parse(cli(e, "status", "--json").out),
     {
       state: "down", link: null, mode: null, pid: null, interface: null, address: null, ssid: null, since: null,
-      band_setting: "both", allowed_mhz: null, band: null, channel: null, freq_mhz: null, band_warning: null, configured: "ap", country: null,
+      band_setting: "both", allowed_mhz: null, band: null, channel: null, freq_mhz: null, band_warning: null, configured: "hotspot", country: null,
     });
 });
 
@@ -626,8 +627,8 @@ test("CLI: up join takes the configured network; an explicit mode overrides the 
   assert.equal(up.mode, "join");
   assert.equal(up.address, "192.168.1.50");
   assert.equal(cli(e, "down").out.trim(), "down");
-  const ap = fields(cli(e, "up", "ap").out);
-  assert.equal(ap.mode, "ap");
+  const ap = fields(cli(e, "up", "hotspot").out);
+  assert.equal(ap.mode, "hotspot");
   assert.equal(ap.ssid, "tinkerglass", "the hotspot has its own name, not the joined network's");
   cli(e, "down");
 });
@@ -637,13 +638,14 @@ test("CLI: bad usage is exit 2; there is no mode off: a fresh install is configu
   assert.equal(cli(e).code, 2);
   assert.equal(cli(e, "up", "both").code, 2);
   assert.equal(cli(e, "up", "off").code, 2);
+  assert.equal(cli(e, "up", "ap").code, 2, "ap was the stored name of the hotspot");
   assert.equal(cli(e, "status", "--yaml").code, 2);
-  assert.equal(fields(cli(e, "status").out).configured, "ap");
+  assert.equal(fields(cli(e, "status").out).configured, "hotspot");
   assert.deepEqual(commands(e), []);
 });
 
 test("CLI: DJI's Wi-Fi running refuses with exit 1 and leaves no state", () => {
-  const e = fakeRoot({ conf: "mode=ap\n", procs: { 321: "hostapd" } });
+  const e = fakeRoot({ conf: "mode=hotspot\n", procs: { 321: "hostapd" } });
   const r = cli(e, "up");
   assert.equal(r.code, 1);
   assert.match(r.err, /hostapd is already running \(pid 321\).*nothing was touched/);
@@ -683,14 +685,14 @@ test("CLI: a link that fails while it comes up is undone and leaves no state", (
 });
 
 test("CLI: SIGTERM to the holder takes the link down; a holder whose state names another process leaves it alone", async () => {
-  const e = fakeRoot({ conf: "mode=ap\n" });
+  const e = fakeRoot({ conf: "mode=hotspot\n" });
   const pid = holderPid(cli(e, "up").out);
   process.kill(pid, "SIGTERM");
   await until("holder exited", () => !running(pid));
   assert.ok(!existsSync(stateFile(e)));
   assert.deepEqual(commands(e).slice(-2), ["/system/bin/ip addr flush dev wlan0", "/system/bin/ip link set wlan0 down"]);
 
-  const f = fakeRoot({ conf: "mode=ap\n" });
+  const f = fakeRoot({ conf: "mode=hotspot\n" });
   const second = holderPid(cli(f, "up").out);
   const text = readFileSync(stateFile(f), "utf8").replace(`pid=${second}`, "pid=1");
   writeFileSync(stateFile(f), text);
@@ -700,17 +702,17 @@ test("CLI: SIGTERM to the holder takes the link down; a holder whose state names
 });
 
 test("CLI: a stale state file (its process gone) reads as down and is replaced by up", () => {
-  const e = fakeRoot({ conf: "mode=ap\n" });
+  const e = fakeRoot({ conf: "mode=hotspot\n" });
   writeFileSync(stateFile(e), "state=up\nlink=wifi\nmode=join\npid=999999\ninterface=wlan0\naddress=1.2.3.4\nssid=x\nsince=1\n");
   assert.equal(fields(cli(e, "status").out).state, "down");
   const up = fields(cli(e, "up").out);
-  assert.equal(up.mode, "ap");
+  assert.equal(up.mode, "hotspot");
   assert.equal(up.changed, "1");
   cli(e, "down");
 });
 
 test("CLI: toggle starts, then stops", () => {
-  const e = fakeRoot({ conf: "mode=ap\n" });
+  const e = fakeRoot({ conf: "mode=hotspot\n" });
   assert.equal(cli(e, "toggle").code, 0);
   assert.equal(fields(cli(e, "status").out).state, "up");
   assert.equal(cli(e, "toggle").out.trim(), "down");
@@ -723,7 +725,7 @@ test("CLI: the switch alone decides: toggle on brings the link up with no settin
     const r = cli(e, "toggle");
     assert.equal(r.code, 0, `${conf}: ${r.err}`);
     const s = fields(cli(e, "status").out);
-    assert.deepEqual([s.state, s.mode, s.configured], ["up", "ap", "ap"], String(conf));
+    assert.deepEqual([s.state, s.mode, s.configured], ["up", "hotspot", "hotspot"], String(conf));
     assert.equal(cli(e, "toggle").out.trim(), "down");
   }
 });
@@ -735,14 +737,14 @@ test("CLI: the switch starts the mode last chosen, which only the Mode setting c
   assert.equal(cli(e, "toggle").out.trim(), "down");
   assert.equal(fields(cli(e, "toggle").out).mode, "join", "down and up again: still the chosen mode");
   cli(e, "down");
-  writeFileSync(e.conf, "mode=ap\nssid=Home Net\npsk=hunter2hunter2\n");
-  assert.equal(modeOf().configured, "ap");
-  assert.equal(fields(cli(e, "toggle").out).mode, "ap");
+  writeFileSync(e.conf, "mode=hotspot\nssid=Home Net\npsk=hunter2hunter2\n");
+  assert.equal(modeOf().configured, "hotspot");
+  assert.equal(fields(cli(e, "toggle").out).mode, "hotspot");
   cli(e, "down");
   assert.equal(fields(cli(e, "up", "join").out).mode, "join", "a one-shot named up runs that mode");
   cli(e, "down");
-  assert.equal(modeOf().configured, "ap", "a one-shot named up changes no setting");
-  assert.equal(fields(cli(e, "toggle").out).mode, "ap", "the switch goes back to the chosen mode");
+  assert.equal(modeOf().configured, "hotspot", "a one-shot named up changes no setting");
+  assert.equal(fields(cli(e, "toggle").out).mode, "hotspot", "the switch goes back to the chosen mode");
   cli(e, "down");
   writeFileSync(e.conf, "mode=join\n");
   assert.equal(cli(e, "toggle").code, 1);
@@ -763,7 +765,7 @@ const statusFile = (e: Env) => join(e.run, "status");
 const statusText = (e: Env) => (existsSync(statusFile(e)) ? readFileSync(statusFile(e), "utf8") : "");
 
 test("Home status: the hotspot with its devices, a join with its signal, nothing once down", async () => {
-  const e = fakeRoot({ conf: "mode=ap\nap_ssid=Goggles 5\n" });
+  const e = fakeRoot({ conf: "mode=hotspot\nap_ssid=Goggles 5\n" });
   const up = fields(cli(e, "up").out);
   const holder = `pid=${up.pid}\nstart=${up.start}\n`;
   assert.equal(statusText(e), `${holder}tone=green\nvalue=Goggles 5\ndetail=192.168.4.1  ·  0 devices\nshort=Hotspot\ntag=AP\n` +
@@ -805,13 +807,13 @@ test("Home status: a press that brings nothing up says why and what to do, until
   assert.equal(cli(psk, "toggle").code, 1);
   assert.match(statusText(psk), /^tone=red\nvalue=Check the settings\ndetail=psk must be empty \(open network\) or 8 to 63 characters\n/);
   assert.ok(!existsSync(stateFile(e)));
-  writeFileSync(e.conf, "mode=ap\n");
+  writeFileSync(e.conf, "mode=hotspot\n");
   const up = fields(cli(e, "toggle").out);
   assert.match(statusText(e), new RegExp(`^pid=${up.pid}\nstart=${up.start}\ntone=green\n`));
   cli(e, "down");
   assert.ok(!existsSync(statusFile(e)), "down: Home shows the idle reading");
 
-  const dji = fakeRoot({ conf: "mode=ap\n", procs: { 321: "hostapd" } });
+  const dji = fakeRoot({ conf: "mode=hotspot\n", procs: { 321: "hostapd" } });
   assert.equal(cli(dji, "toggle").code, 1);
   assert.match(statusText(dji), /^tone=red\nvalue=DJI's Wi-Fi is on\ndetail=Turn the goggles' own Wi-Fi off first; nothing was touched\n/);
 });
@@ -866,14 +868,14 @@ test("signal: FAIL from signal_poll falls back to /proc/net/wireless (dotted dBm
 });
 
 test("signal: ap picks the viewing client's station through the ARP table, else the weakest, never an average", () => {
-  const e = fakeRoot({ conf: "mode=ap\nhotspot_5g=0\nchannel=11\n" });
+  const e = fakeRoot({ conf: "mode=hotspot\nhotspot_5g=0\nchannel=11\n" });
   cli(e, "up");
   setDry(e, "hostapd_cli", "freq=2437\nchannel=6\naa:bb:cc:dd:ee:01\nflags=[AUTH]\nsignal=-48\naa:bb:cc:dd:ee:02\nflags=[AUTH]\nsignal=-67\n");
   mkdirSync(join(e.root, "proc/net"), { recursive: true });
   writeFileSync(join(e.root, "proc/net/arp"), "IP address       HW type     Flags       HW address            Mask     Device\n192.168.4.50     0x1         0x2         AA:BB:CC:DD:EE:02     *        wlan0\n192.168.4.51     0x1         0x2         aa:bb:cc:dd:ee:01     *        wlan0\n");
   assert.deepEqual([signalOf(e, "--peer", "192.168.4.50").rssi_dbm, signalOf(e, "--peer", "192.168.4.51").rssi_dbm], [-67, -48]);
   const g = signalOf(e, "--peer", "192.168.4.99");
-  assert.deepEqual([g.link, g.mode, g.rssi_dbm, g.channel, g.band], ["wifi", "ap", -67, 6, "2.4"]);
+  assert.deepEqual([g.link, g.mode, g.rssi_dbm, g.channel, g.band], ["wifi", "hotspot", -67, 6, "2.4"]);
   assert.equal(signalOf(e).rssi_dbm, -67);
   setDry(e, "hostapd_cli", "");
   const h = signalOf(e);
@@ -886,7 +888,7 @@ test("signal: ap picks the viewing client's station through the ARP table, else 
 });
 
 test("signal: the link down is an answer with a reason, not a failure; the configured band shows", () => {
-  const e = fakeRoot({ conf: "mode=ap\nband=5low\n" });
+  const e = fakeRoot({ conf: "mode=hotspot\nband=5low\n" });
   const g = signalOf(e, "--json");
   assert.deepEqual([g.link, g.mode, g.rssi_dbm, g.signal_error, g.band_setting, g.allowed_mhz],
     [null, null, null, "the link is down", "5low", [5180, 5200, 5220, 5240]]);
@@ -935,7 +937,7 @@ function fakeHolder() {
 }
 
 const stateOf = (kind: string, pid: number, start: number) =>
-  `state=${kind}\nlink=wifi\nmode=ap\npid=${pid}\nstart=${start}\ninterface=wlan0\naddress=192.168.4.1\nssid=x\nsince=1\n`;
+  `state=${kind}\nlink=wifi\nmode=hotspot\npid=${pid}\nstart=${start}\ninterface=wlan0\naddress=192.168.4.1\nssid=x\nsince=1\n`;
 
 test("CLI: reusing a holder returns the current address without claiming the link", () => {
   const e = fakeRoot();
@@ -951,7 +953,7 @@ test("CLI: reusing a holder returns the current address without claiming the lin
 });
 
 test("CLI: a state whose pid now belongs to another process (other start time) reads as down and is never signalled", () => {
-  const e = fakeRoot({ conf: "mode=ap\n" });
+  const e = fakeRoot({ conf: "mode=hotspot\n" });
   const other = fakeHolder();
   try {
     writeFileSync(stateFile(e), stateOf("up", other.pid, other.start + 1));
@@ -968,7 +970,7 @@ test("CLI: a state whose pid now belongs to another process (other start time) r
 });
 
 test("CLI: up behind another up that fails fails too, instead of starting a second attempt", async () => {
-  const e = fakeRoot({ conf: "mode=ap\n" });
+  const e = fakeRoot({ conf: "mode=hotspot\n" });
   const other = fakeHolder();
   try {
     writeFileSync(stateFile(e), stateOf("starting", other.pid, other.start));
@@ -989,14 +991,14 @@ test("CLI: up behind another up that fails fails too, instead of starting a seco
 });
 
 test("CLI: --restart brings nothing up unless the state reserves it for this very process", () => {
-  const e = fakeRoot({ conf: "mode=ap\n" });
+  const e = fakeRoot({ conf: "mode=hotspot\n" });
   const r = cli(e, "up", "--restart");
   assert.equal(r.code, 1);
   assert.match(r.err, /a network down came first/);
   const other = fakeHolder();
   try {
     writeFileSync(stateFile(e), stateOf("starting", other.pid, other.start));
-    assert.equal(cli(e, "up", "ap", "--restart").code, 1);
+    assert.equal(cli(e, "up", "hotspot", "--restart").code, 1);
     assert.equal(fields(readFileSync(stateFile(e), "utf8")).pid, String(other.pid));
   } finally {
     other.stop();
@@ -1005,7 +1007,7 @@ test("CLI: --restart brings nothing up unless the state reserves it for this ver
 });
 
 test("CLI: a down stopped while it waits for the lock changes nothing", async () => {
-  const e = fakeRoot({ conf: "mode=ap\n" });
+  const e = fakeRoot({ conf: "mode=hotspot\n" });
   const pid = holderPid(cli(e, "up").out);
   // one process group holds the lock (flock and the shell it runs): ready once it says so, killed as a whole
   const lock = spawn("flock", [`${stateFile(e)}.lock`, "/bin/sh", "-c", "echo ready; exec sleep 30"], { detached: true, stdio: ["ignore", "pipe", "ignore"] });
@@ -1026,8 +1028,8 @@ test("CLI: a down stopped while it waits for the lock changes nothing", async ()
 });
 
 test("CLI: two up at once on a stale state bring the link up once", async () => {
-  const e = fakeRoot({ conf: "mode=ap\n" });
-  writeFileSync(stateFile(e), "state=starting\nlink=wifi\nmode=ap\npid=999999\nstart=1\ninterface=\naddress=\nssid=\nsince=1\n");
+  const e = fakeRoot({ conf: "mode=hotspot\n" });
+  writeFileSync(stateFile(e), "state=starting\nlink=wifi\nmode=hotspot\npid=999999\nstart=1\ninterface=\naddress=\nssid=\nsince=1\n");
   const run = () => new Promise<{ code: number | null; out: string }>((ok) => {
     const c = spawn(CLI, ["up"], { env: envOf(e) });
     let out = "";
@@ -1043,7 +1045,7 @@ test("CLI: two up at once on a stale state bring the link up once", async () => 
 
 test("CLI: SIGTERM to up at any point leaves either an up link or nothing, never a holder behind a failed up", async () => {
   for (let i = 0; i < 20; i++) {
-    const e = fakeRoot({ conf: "mode=ap\n" });
+    const e = fakeRoot({ conf: "mode=hotspot\n" });
     const c = spawn(CLI, ["up"], { env: envOf(e) });
     const done = new Promise<number | null>((ok) => c.on("close", (code) => ok(code)));
     await new Promise((ok) => setTimeout(ok, i * 3));
@@ -1065,7 +1067,7 @@ test("CLI: SIGTERM to up at any point leaves either an up link or nothing, never
 const RESET = ["/system/bin/ip addr flush dev wlan0", "/system/bin/ip link set wlan0 down"];
 
 test("CLI: down --holder releases only the holder up reported; a replacement link is left up, untouched", () => {
-  const e = fakeRoot({ conf: "mode=ap\n" });
+  const e = fakeRoot({ conf: "mode=hotspot\n" });
   const first = fields(cli(e, "up").out);
   assert.equal(first.changed, "1");
   const holder = `--holder=${first.pid}:${first.start}`;
@@ -1097,14 +1099,14 @@ test("CLI: down --holder releases only the holder up reported; a replacement lin
 });
 
 test("CLI: a holder that exited but is not reaped (a zombie) is no holder", async () => {
-  const e = fakeRoot({ conf: "mode=ap\n" });
+  const e = fakeRoot({ conf: "mode=hotspot\n" });
   // `network` without arguments exits at once; the shell becomes sleep, which never reaps it
   const sh = spawn("/bin/sh", ["-c", `"${CLI}" 2>/dev/null & echo $!; exec sleep 10`]);
   try {
     const zombie = Number(await new Promise<string>((ok) => sh.stdout.once("data", (d) => ok(String(d)))));
     await until("zombie", () => existsSync(`/proc/${zombie}`) && !running(zombie));
     assert.equal(readFileSync(`/proc/${zombie}/comm`, "utf8").trim(), "network");
-    writeFileSync(stateFile(e), `state=up\nlink=wifi\nmode=ap\npid=${zombie}\nstart=${startTime(zombie)}\ninterface=wlan0\naddress=192.168.4.1\nssid=x\nsince=1\n`);
+    writeFileSync(stateFile(e), `state=up\nlink=wifi\nmode=hotspot\npid=${zombie}\nstart=${startTime(zombie)}\ninterface=wlan0\naddress=192.168.4.1\nssid=x\nsince=1\n`);
     assert.equal(fields(cli(e, "status").out).state, "down");
     const up = fields(cli(e, "up").out);
     assert.equal(up.changed, "1");
@@ -1115,24 +1117,24 @@ test("CLI: a holder that exited but is not reaped (a zombie) is no holder", asyn
 });
 
 test("CLI: down after a holder died without its teardown resets the interface its state recorded, never under DJI's Wi-Fi", () => {
-  const dead = (iface: string) => `state=up\nlink=wifi\nmode=ap\npid=999999\nstart=1\ninterface=${iface}\naddress=192.168.4.1\nssid=x\nsince=1\n`;
-  const e = fakeRoot({ conf: "mode=ap\n" });
+  const dead = (iface: string) => `state=up\nlink=wifi\nmode=hotspot\npid=999999\nstart=1\ninterface=${iface}\naddress=192.168.4.1\nssid=x\nsince=1\n`;
+  const e = fakeRoot({ conf: "mode=hotspot\n" });
   writeFileSync(stateFile(e), dead("wlan0"));
   assert.equal(cli(e, "down").out.trim(), "already down");
   assert.deepEqual(commands(e), RESET);
   assert.ok(!existsSync(stateFile(e)));
-  const dji = fakeRoot({ conf: "mode=ap\n", procs: { 321: "hostapd" } });
+  const dji = fakeRoot({ conf: "mode=hotspot\n", procs: { 321: "hostapd" } });
   writeFileSync(stateFile(dji), dead("wlan0"));
   cli(dji, "down");
   assert.deepEqual(commands(dji), []);
-  const usb = fakeRoot({ conf: "mode=ap\n" });
+  const usb = fakeRoot({ conf: "mode=hotspot\n" });
   writeFileSync(stateFile(usb), dead("rndis0"));
   cli(usb, "down");
   assert.deepEqual(commands(usb), []);
 });
 
 test("CLI: a holder whose state an older down removed exits without touching the link", async () => {
-  const e = fakeRoot({ conf: "mode=ap\n" });
+  const e = fakeRoot({ conf: "mode=hotspot\n" });
   const pid = holderPid(cli(e, "up").out);
   const before = commands(e).length;
   rmSync(stateFile(e));
@@ -1141,7 +1143,7 @@ test("CLI: a holder whose state an older down removed exits without touching the
 });
 
 test("CLI: up waits while the holder tears the link down instead of reporting it up", async () => {
-  const e = fakeRoot({ conf: "mode=ap\n" });
+  const e = fakeRoot({ conf: "mode=hotspot\n" });
   const first = fields(cli(e, "up").out);
   // what the holder writes before its teardown
   writeFileSync(stateFile(e), readFileSync(stateFile(e), "utf8").replace("state=up", "state=stopping"));
@@ -1170,9 +1172,9 @@ function stateNow(e: Env): Record<string, string> {
 }
 
 test("CLI: a mode change while up applies at once: a new holder brings the link up in the new mode", async () => {
-  const e = fakeRoot({ conf: "mode=ap\nssid=Home Net\npsk=hunter2hunter2\n" });
+  const e = fakeRoot({ conf: "mode=hotspot\nssid=Home Net\npsk=hunter2hunter2\n" });
   const ap = fields(cli(e, "up").out);
-  assert.equal(ap.mode, "ap");
+  assert.equal(ap.mode, "hotspot");
   writeFileSync(e.conf, "mode=join\nssid=Home Net\npsk=hunter2hunter2\n");
   await until("up as join", () => stateNow(e).state === "up" && stateNow(e).mode === "join");
   const joined = stateNow(e);
@@ -1185,33 +1187,33 @@ test("CLI: a mode change while up applies at once: a new holder brings the link 
   const hostapd = c.findIndex((l) => l.includes("hostapd")), reset = c.findIndex((l, i) => i > hostapd && l.endsWith("link set wlan0 down"));
   const wpa = c.findIndex((l) => l.includes("wpa_supplicant"));
   assert.ok(hostapd >= 0 && reset > hostapd && wpa > reset, c.join("\n"));
-  assert.match(readFileSync(join(e.run, "network.log.1"), "utf8"), /wifi ap: the settings changed \(mode join\), taking it down to bring it up with them/);
+  assert.match(readFileSync(join(e.run, "network.log.1"), "utf8"), /wifi hotspot: the settings changed \(mode join\), taking it down to bring it up with them/);
 
-  writeFileSync(e.conf, "mode=ap\nssid=Home Net\npsk=hunter2hunter2\n");
-  await until("up as ap again", () => stateNow(e).state === "up" && stateNow(e).mode === "ap");
+  writeFileSync(e.conf, "mode=hotspot\nssid=Home Net\npsk=hunter2hunter2\n");
+  await until("up as hotspot again", () => stateNow(e).state === "up" && stateNow(e).mode === "hotspot");
   assert.ok(!running(Number(joined.pid)));
   cli(e, "down");
 });
 
 test("CLI: a mode named on up is no change; the other mode's settings are none either; the link's own are", async () => {
   const e = fakeRoot({ conf: "mode=join\nssid=Home Net\npsk=hunter2hunter2\n" });
-  const ap = fields(cli(e, "up", "ap").out);
+  const ap = fields(cli(e, "up", "hotspot").out);
   writeFileSync(e.conf, "mode=join\nssid=Home Net\npsk=other-password\n");
   await sleep(2500);
   assert.equal(stateNow(e).pid, ap.pid, "the join password is not the hotspot's");
-  // the hotspot's own settings restart it, still as the hotspot `up ap` asked for
+  // the hotspot's own settings restart it, still as the hotspot `up hotspot` asked for
   writeFileSync(e.conf, "mode=join\nssid=Home Net\npsk=other-password\nhotspot_5g=0\nchannel=11\nap_ssid=Elsewhere\n");
   await until("a new hotspot", () => stateNow(e).state === "up" && stateNow(e).pid !== ap.pid);
-  assert.deepEqual([stateNow(e).mode, stateNow(e).ssid], ["ap", "Elsewhere"]);
+  assert.deepEqual([stateNow(e).mode, stateNow(e).ssid], ["hotspot", "Elsewhere"]);
   assert.match(readFileSync(join(e.run, "hostapd.conf"), "utf8"), /^channel=11$/m);
   cli(e, "down");
 
-  const f = fakeRoot({ conf: "mode=ap\nssid=Home Net\n" });
+  const f = fakeRoot({ conf: "mode=hotspot\nssid=Home Net\n" });
   const first = fields(cli(f, "up").out);
-  writeFileSync(f.conf, "mode=ap\nssid=Other Net\nband=auto\n");
+  writeFileSync(f.conf, "mode=hotspot\nssid=Other Net\nband=auto\n");
   await sleep(2500);
   assert.equal(stateNow(f).pid, first.pid);
-  writeFileSync(f.conf, "mode=ap\nssid=Other Net\nhotspot_5g=0\nchannel=11\n");
+  writeFileSync(f.conf, "mode=hotspot\nssid=Other Net\nhotspot_5g=0\nchannel=11\n");
   await until("a new hotspot", () => stateNow(f).state === "up" && stateNow(f).pid !== first.pid);
   assert.match(readFileSync(join(f.run, "hostapd.conf"), "utf8"), /^channel=11$/m);
   cli(f, "down");
@@ -1298,7 +1300,7 @@ test("CLI: a join that loses its network is kept while it reassociates, then tak
 });
 
 test("CLI: a holder that cannot mark its teardown keeps the state lock until the link is down", async () => {
-  const e = fakeRoot({ conf: "mode=ap\n" });
+  const e = fakeRoot({ conf: "mode=hotspot\n" });
   const pid = holderPid(cli(e, "up").out);
   // the holder's temporary state file cannot be created
   mkdirSync(join(e.run, `network.state.${pid}.tmp`));
@@ -1312,7 +1314,7 @@ test("CLI: a holder that cannot mark its teardown keeps the state lock until the
 });
 
 test("CLI: down without the state lock changes nothing; without a run directory there is nothing to take down", () => {
-  const e = fakeRoot({ conf: "mode=ap\n" });
+  const e = fakeRoot({ conf: "mode=hotspot\n" });
   const owner = fakeHolder();
   try {
     const state = stateOf("up", owner.pid, owner.start);
@@ -1334,7 +1336,7 @@ test("CLI: down without the state lock changes nothing; without a run directory 
 });
 
 test("CLI: an up that waits for another's startup leaves that startup's log in place", async () => {
-  const e = fakeRoot({ conf: "mode=ap\n" });
+  const e = fakeRoot({ conf: "mode=hotspot\n" });
   const other = fakeHolder();
   try {
     writeFileSync(stateFile(e), stateOf("starting", other.pid, other.start));
@@ -1353,7 +1355,7 @@ test("CLI: an up that waits for another's startup leaves that startup's log in p
 });
 
 test("signal --peer: only a complete ARP entry on the hotspot's interface names the station", () => {
-  const e = fakeRoot({ conf: "mode=ap\n" });
+  const e = fakeRoot({ conf: "mode=hotspot\n" });
   cli(e, "up");
   setDry(e, "hostapd_cli", "aa:bb:cc:dd:ee:01\nflags=[AUTH]\nsignal=-48\naa:bb:cc:dd:ee:02\nflags=[AUTH]\nsignal=-67\n");
   mkdirSync(join(e.root, "proc/net"), { recursive: true });
@@ -1413,15 +1415,15 @@ test("CLI: a banded join that reports no frequency is kept for the join allowanc
 });
 
 test("CLI: down after a holder died resets the interface it recorded, also when a lower-numbered one appeared since", () => {
-  const e = fakeRoot({ conf: "mode=ap\n" });
+  const e = fakeRoot({ conf: "mode=hotspot\n" });
   mkdirSync(join(e.root, "sys/class/net/wlan1/phy80211"), { recursive: true });
-  writeFileSync(stateFile(e), "state=up\nlink=wifi\nmode=ap\npid=999999\nstart=1\ninterface=wlan1\naddress=192.168.4.1\nssid=x\nsince=1\n");
+  writeFileSync(stateFile(e), "state=up\nlink=wifi\nmode=hotspot\npid=999999\nstart=1\ninterface=wlan1\naddress=192.168.4.1\nssid=x\nsince=1\n");
   assert.equal(cli(e, "down").out.trim(), "already down");
   assert.deepEqual(commands(e), ["/system/bin/ip addr flush dev wlan1", "/system/bin/ip link set wlan1 down"]);
 });
 
 test("config: a channel is digits only, as the panel reads it", () => {
-  const e = fakeRoot({ conf: "mode=ap\nchannel=+11\nchannel_5g=+36\n" });
+  const e = fakeRoot({ conf: "mode=hotspot\nchannel=+11\nchannel_5g=+36\n" });
   assert.match(drive(e, "config")[0], /channel=36 /);
 });
 
@@ -1436,10 +1438,10 @@ async function holdLock(e: Env) {
 }
 
 test("CLI: a restart of a named mode yields to a mode saved meanwhile: the saved mode is brought up", async () => {
-  // the holder of `up ap` (configured ap) decided a restart; the user saves mode=join before the new up reads it
+  // the holder of `up hotspot` (configured hotspot) decided a restart; the user saves mode=join before the new up reads it
   const e = fakeRoot({ conf: "mode=join\nssid=home\n" });
   const release = await holdLock(e);
-  const c = spawn(CLI, ["up", "ap", "--restart=ap"], { env: envOf(e) });
+  const c = spawn(CLI, ["up", "hotspot", "--restart=hotspot"], { env: envOf(e) });
   const out = new Promise<string>((ok) => { let s = ""; c.stdout.on("data", (b) => (s += b)); c.on("close", () => ok(s)); });
   try {
     writeFileSync(stateFile(e), stateOf("starting", c.pid!, startTime(c.pid!)));
@@ -1452,19 +1454,19 @@ test("CLI: a restart of a named mode yields to a mode saved meanwhile: the saved
   // the configured mode as the old link had it: the named mode still counts
   const same = fakeRoot({ conf: "mode=join\nssid=home\n" });
   const unlock = await holdLock(same);
-  const d = spawn(CLI, ["up", "ap", "--restart=join"], { env: envOf(same) });
+  const d = spawn(CLI, ["up", "hotspot", "--restart=join"], { env: envOf(same) });
   const outSame = new Promise<string>((ok) => { let s = ""; d.stdout.on("data", (b) => (s += b)); d.on("close", () => ok(s)); });
   try {
     writeFileSync(stateFile(same), stateOf("starting", d.pid!, startTime(d.pid!)));
   } finally {
     await unlock();
   }
-  assert.equal(fields(await outSame).mode, "ap");
+  assert.equal(fields(await outSame).mode, "hotspot");
   cli(same, "down");
 });
 
 test("CLI: a down while the new holder waits to take over cancels it at once, not after the stop wait", async () => {
-  const e = fakeRoot({ conf: "mode=ap\n" });
+  const e = fakeRoot({ conf: "mode=hotspot\n" });
   writeFileSync(join(e.run, "pause.handoff"), "");
   const c = spawn(CLI, ["up"], { env: envOf(e) });
   const up = new Promise<number | null>((ok) => c.on("close", (code) => ok(code)));
@@ -1489,7 +1491,7 @@ test("CLI: a holder that outlives SIGTERM is killed and its interface reset by d
   const h = spawn(bin);
   try {
     await sleep(100);
-    const e = fakeRoot({ conf: "mode=ap\n" });
+    const e = fakeRoot({ conf: "mode=hotspot\n" });
     writeFileSync(stateFile(e), stateOf("up", h.pid!, startTime(h.pid!)));
     assert.equal(cli(e, "down").out.trim(), "down");
     assert.deepEqual(commands(e), RESET);
@@ -1499,7 +1501,7 @@ test("CLI: a holder that outlives SIGTERM is killed and its interface reset by d
 });
 
 test("the control sockets directory is a real one of ours: a symlink there refuses the bring-up", () => {
-  const e = fakeRoot({ conf: "mode=ap\n" });
+  const e = fakeRoot({ conf: "mode=hotspot\n" });
   mkdirSync(join(e.root, "elsewhere"));
   symlinkSync(join(e.root, "elsewhere"), join(e.run, "sockets"));
   assert.match(drive(e, "up")[0], /^rc=-1 .*sockets is not a directory of ours/);
@@ -1532,7 +1534,7 @@ test("signal: join keeps the link speed when the RSSI comes from /proc/net/wirel
 });
 
 test("signal: ap asks hostapd for the viewing client's own record; a cut-off station list gives no weakest", () => {
-  const e = fakeRoot({ conf: "mode=ap\n" });
+  const e = fakeRoot({ conf: "mode=hotspot\n" });
   cli(e, "up");
   mkdirSync(join(e.root, "proc/net"), { recursive: true });
   writeFileSync(join(e.root, "proc/net/arp"), "IP address       HW type     Flags       HW address            Mask     Device\n192.168.4.50     0x1         0x2         aa:bb:cc:dd:ee:02     *        wlan0\n");
@@ -1547,7 +1549,7 @@ test("signal: ap asks hostapd for the viewing client's own record; a cut-off sta
 });
 
 test("CLI: a down that cannot mark the link stopping changes nothing (a holder taking over could not see it)", async () => {
-  const e = fakeRoot({ conf: "mode=ap\n" });
+  const e = fakeRoot({ conf: "mode=hotspot\n" });
   const pid = holderPid(cli(e, "up").out);
   const state = readFileSync(stateFile(e), "utf8");
   writeFileSync(join(e.run, "pause.down.mark"), "");
@@ -1672,7 +1674,7 @@ int main(int argc, char **argv) {
 });
 
 test("CLI: a new holder that cannot take the state lock at all publishes nothing; the starter undoes the link", async () => {
-  const e = fakeRoot({ conf: "mode=ap\n" });
+  const e = fakeRoot({ conf: "mode=hotspot\n" });
   writeFileSync(join(e.run, "pause.handoff"), "");
   const c = spawn(CLI, ["up"], { env: envOf(e) });
   let err = "";
@@ -1691,7 +1693,7 @@ test("CLI: a new holder that cannot take the state lock at all publishes nothing
 
 test("CLI: an up that joined another up shares its fate when a down cancels it: no second attempt after the down", async () => {
   for (const gone of ["stopping", "removed"]) {
-    const e = fakeRoot({ conf: "mode=ap\n" });
+    const e = fakeRoot({ conf: "mode=hotspot\n" });
     const other = fakeHolder();
     try {
       writeFileSync(stateFile(e), stateOf("starting", other.pid, other.start));
@@ -1716,7 +1718,7 @@ test("CLI: an up that joined another up shares its fate when a down cancels it: 
 });
 
 test("CLI: an up waiter cannot report success for a replacement of its cancelled attempt", async () => {
-  const e = fakeRoot({ conf: "mode=ap\n" });
+  const e = fakeRoot({ conf: "mode=hotspot\n" });
   const pause = (name: string) => join(e.run, `pause.${name}`);
   function startUp() {
     const c = spawn(CLI, ["up"], { env: envOf(e) });
@@ -1755,7 +1757,7 @@ test("CLI: an up waiter cannot report success for a replacement of its cancelled
 });
 
 test("CLI: a down resets the interface of a holder that died during its wait, before its own teardown", async () => {
-  const e = fakeRoot({ conf: "mode=ap\n" });
+  const e = fakeRoot({ conf: "mode=hotspot\n" });
   const other = fakeHolder();
   try {
     writeFileSync(stateFile(e), stateOf("up", other.pid, other.start));
@@ -1774,8 +1776,8 @@ test("tg: a switch with a value is refused before anything reaches the goggles",
   writeFileSync(adb, `#!/bin/sh\necho "$@" >> "${calls}"\nexit 1\n`, { mode: 0o755 });
   for (const [args, why] of [
     [["network", "--show-psk=false"], /--show-psk takes no value/],
-    [["network", "--mode=ap", "--show-psk=false"], /--show-psk takes no value/],
-    [["config", "network", "mode=ap", "--show-secrets=false"], /--show-secrets takes no value/],
+    [["network", "--mode=hotspot", "--show-psk=false"], /--show-psk takes no value/],
+    [["config", "network", "mode=hotspot", "--show-secrets=false"], /--show-secrets takes no value/],
   ] as const) {
     const r = spawnSync(tg, args, { encoding: "utf8", timeout: 20000, env: { ...process.env, ADB: adb } });
     assert.equal(r.status, 1, args.join(" "));

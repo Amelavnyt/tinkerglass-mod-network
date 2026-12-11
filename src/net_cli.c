@@ -844,7 +844,7 @@ static void status_publish(int measure) {
         net_config(&cfg);
         snprintf(s.mode, sizeof s.mode, "%s", mode_name(cfg.mode));
     }
-    const int ap = !strcmp(s.mode, "ap");
+    const int ap = !strcmp(s.mode, "hotspot");
     const char *net = ap ? "router" : "signal", *addr = *s.address ? s.address : "no address yet";
     if (k == ST_UP && ap) {
         int nd = ap_devices(s.ifname, devices, sizeof devices);
@@ -963,7 +963,7 @@ int net_cli(int argc, char **argv) {
     int was = !strncmp(last, "--restart=", 10) ? (int)mode_parse(last + 10) : -1;
     int upc = argc - restarting;
     if (!strcmp(cmd, "up") && upc == 2) return cmd_up(NULL, restarting, was);
-    if (!strcmp(cmd, "up") && upc == 3 && (!strcmp(argv[2], "ap") || !strcmp(argv[2], "join"))) return cmd_up(argv[2], restarting, was);
+    if (!strcmp(cmd, "up") && upc == 3 && (!strcmp(argv[2], "hotspot") || !strcmp(argv[2], "join"))) return cmd_up(argv[2], restarting, was);
     if (!strcmp(cmd, "down") && argc == 2) return cmd_down(NULL);
     state_t want;
     if (!strcmp(cmd, "down") && argc == 3 && parse_holder(argv[2], &want) == 0) return cmd_down(&want);
@@ -980,6 +980,6 @@ int net_cli(int argc, char **argv) {
         }
         if (ok) return cmd_signal(peer);
     }
-    fprintf(stderr, "usage: network up [ap|join] | down [--holder=PID:START] | status [--json] | signal [--json] [--peer <ip>] | toggle\n");
+    fprintf(stderr, "usage: network up [hotspot|join] | down [--holder=PID:START] | status [--json] | signal [--json] [--peer <ip>] | toggle\n");
     return EXIT_USAGE;
 }

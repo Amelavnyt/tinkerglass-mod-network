@@ -4,8 +4,8 @@ import contract from "../contract.json" with { type: "json" };
 import manifest from "../mod.json" with { type: "json" };
 
 /** Which link the switch brings up; there is no off: the switch is the only on/off. */
-export type Mode = "ap" | "join";
-export const MODES: readonly Mode[] = ["ap", "join"];
+export type Mode = "hotspot" | "join";
+export const MODES: readonly Mode[] = ["hotspot", "join"];
 /** Where the radio may scan, join and host (src/wifi_band.c). `5low` is the setting for flying a DJI O3. */
 export type Band = "both" | "5low" | "5" | "24";
 export const BANDS: readonly Band[] = ["both", "5low", "5", "24"];
@@ -75,7 +75,7 @@ function badText(s: string, ascii: boolean): boolean {
 export function invalid(field: Field, value: string): string | null {
   switch (field) {
     case "mode":
-      return MODES.includes(value as Mode) ? null : "must be ap or join (use the Network switch to stop the link)";
+      return MODES.includes(value as Mode) ? null : "must be hotspot or join (use the Network switch to stop the link)";
     case "ssid":
     case "ap_ssid": {
       const n = utf8.encode(value).length;

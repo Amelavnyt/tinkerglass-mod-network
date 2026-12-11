@@ -18,7 +18,7 @@
   let showPsk = $state(false);
 
   const n = $derived(fromConfig(stored));
-  const ap = $derived(n.mode === "ap");
+  const ap = $derived(n.mode === "hotspot");
   const sf = $derived(ap ? "ap_ssid" : "ssid");
   const pf = $derived(ap ? "ap_psk" : "psk");
   const psk = $derived(pskState(n[pf]));
@@ -96,14 +96,14 @@
   <h4 id="network-settings">Network</h4>
   <label class="small field mode">Mode
     <select id="network-mode" value={n.mode} disabled={locked} onchange={(e) => save("mode", e.currentTarget.value as Network["mode"])}>
-      <option value="ap">Hotspot: the goggles host a Wi-Fi network</option>
+      <option value="hotspot">Hotspot: the goggles host a Wi-Fi network</option>
       <option value="join">Join: the goggles join your Wi-Fi network</option>
     </select>
   </label>
 
   <p class="small muted">The mode picks the link; the switch at the top of More → tinkerglass → Mods → Network on the goggles turns it on and off. Names and passwords are set here: the goggles have no keyboard.</p>
 
-  {#if n.mode === "ap" && psk === "default"}
+  {#if n.mode === "hotspot" && psk === "default"}
     <div class="note warn small" role="alert">
       <Icon name="alert" size={18} />
       <strong>The hotspot password is the public default, <code>{DEFAULTS.ap_psk}</code>.</strong>
@@ -112,21 +112,21 @@
   {:else if psk === "open"}
     <div class="note warn small" role="alert">
       <Icon name="alert" size={18} />
-      <strong>No password: {n.mode === "ap" ? "an open hotspot" : "an open network"}.</strong>
+      <strong>No password: {n.mode === "hotspot" ? "an open hotspot" : "an open network"}.</strong>
       <span>Anyone in range can join it.</span>
     </div>
   {/if}
 
   <div class="grid">
-    <label class="small field">{n.mode === "ap" ? "Hotspot name" : "Network name"}
+    <label class="small field">{n.mode === "hotspot" ? "Hotspot name" : "Network name"}
       <input id="network-ssid" type="text" value={shown(sf)} disabled={locked} autocomplete="off" spellcheck="false"
         aria-invalid={!!error(sf)} oninput={(e) => typing(sf, e.currentTarget.value, false)} onchange={(e) => typing(sf, e.currentTarget.value, true)} />
       {#if error(sf)}<span class="err">Not saved: {error(sf)}.</span>
-      {:else if refusals[sf] && typed[sf] === undefined}<span class="err">{n.mode === "ap" ? "The hotspot" : "The link"} will not start: the name {refusals[sf]}.</span>
+      {:else if refusals[sf] && typed[sf] === undefined}<span class="err">{n.mode === "hotspot" ? "The hotspot" : "The link"} will not start: the name {refusals[sf]}.</span>
       {:else}<span class="muted">1 to {LIMITS.ssidMax} bytes, no quotes or backslashes.</span>{/if}
     </label>
     <div class="field small">
-      <label for="network-psk">{n.mode === "ap" ? "Hotspot password" : "Network password"}</label>
+      <label for="network-psk">{n.mode === "hotspot" ? "Hotspot password" : "Network password"}</label>
       <div class="row nowrap">
         <input id="network-psk" type={showPsk ? "text" : "password"} value={shown(pf)} disabled={locked} autocomplete="off" spellcheck="false"
           aria-invalid={!!error(pf)} oninput={(e) => typing(pf, e.currentTarget.value, false)} onchange={(e) => typing(pf, e.currentTarget.value, true)} />
@@ -135,7 +135,7 @@
       {#if error(pf)}<span class="err">Not saved: {error(pf)}.</span>
       {:else}<span class="muted">{LIMITS.pskMin} to {LIMITS.pskMax} ASCII characters, no quotes or backslashes; empty: an open network.</span>{/if}
     </div>
-    {#if n.mode === "ap"}
+    {#if n.mode === "hotspot"}
       <label class="small field"><span>5 GHz hotspot</span>
         <input id="network-hotspot-5g" type="checkbox" checked={n.hotspot_5g} disabled={locked} onchange={(e) => save("hotspot_5g", e.currentTarget.checked)} />
       </label>
@@ -173,7 +173,7 @@
 
   <p class="small muted">
     Switch it on at the top of More → tinkerglass → Mods → Network on the goggles (the same switch turns it off; the page says why when it does not connect); Screen Cast then streams over it. These settings apply at once: a link that is up comes up again with them.
-    {#if n.mode === "ap"}The goggles' address on their hotspot is <span class="mono">{AP_ADDRESS}</span>.{:else}The goggles' address is given by your network (your router lists it).{/if}
+    {#if n.mode === "hotspot"}The goggles' address on their hotspot is <span class="mono">{AP_ADDRESS}</span>.{:else}The goggles' address is given by your network (your router lists it).{/if}
     Watch Screen Cast with <code>tg screencast --discover</code>; its stream has no password, so anyone on this network can watch it.
   </p>
 </section>
