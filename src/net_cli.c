@@ -46,7 +46,7 @@ static volatile sig_atomic_t g_stop;
 static FILE *g_log;
 
 static void status_publish(int measure);
-static void status_failed(const char *why, int exclusive);
+static void status_failed(const char *value, const char *why, int exclusive);
 
 static void on_term(int sig) { (void)sig; g_stop = 1; }
 
@@ -216,7 +216,19 @@ static void state_remove(void) {
 }
 
 static void start_failed(const char *why) {
-    status_failed(why, 0);
+    status_failed("Could not start", why, 0);
+    state_unlink();
+}
+
+/* A link that did not come up: the status says what to do where the cause is known (rc, net_link_t's up),
+ * the log keeps err. */
+static void link_failed(int rc, const net_cfg_t *cfg, const char *err) {
+    if (rc == NET_FAIL_SETTINGS && cfg->mode == NET_JOIN && !*cfg->ssid)
+        status_failed("Not connected", "Set the network name and password in the web app", 0);
+    else if (rc == NET_FAIL_SETTINGS) status_failed("Check the settings", err, 0);
+    else if (rc == NET_FAIL_BUSY) status_failed("DJI's Wi-Fi is on", "Turn the goggles' own Wi-Fi off first; nothing was touched", 0);
+    else if (rc == NET_FAIL_JOIN) status_failed("Not connected", err, 0);
+    else status_failed("Could not start", err, 0);
     state_unlink();
 }
 
@@ -430,7 +442,7 @@ static int cmd_up(const char *want, int restarting, int was) {
             char why[160];
             snprintf(why, sizeof why, "cannot lock the network state: %s", strerror(errno));
             say("%s", g_stop ? "stopped" : why);
-            if (!g_stop) status_failed(why, 1);
+            if (!g_stop) status_failed("Could not start", why, 1);
             return EXIT_FAIL;
         }
         const state_t self = { .pid = getpid(), .start = proc_start("/proc", getpid()) };
@@ -499,7 +511,7 @@ static int cmd_up(const char *want, int restarting, int was) {
             return EXIT_FAIL;
         }
         if (tries > 20) {
-            status_failed("cannot reserve the network state", 0);
+            status_failed("Could not start", "cannot reserve the network state", 0);
             say("cannot reserve the network state");
             close(lock);
             return EXIT_FAIL;
@@ -527,7 +539,7 @@ static int cmd_up(const char *want, int restarting, int was) {
             int e = errno;
             state_t other;
             if (e == EEXIST && state_live(&other) == ST_NONE) state_remove();
-            if (e != EEXIST) status_failed("cannot write the network state", 0);
+            if (e != EEXIST) status_failed("Could not start", "cannot write the network state", 0);
             close(lock);
             if (e == EEXIST) continue;
             say("cannot write the network state: %s", strerror(e));
@@ -546,7 +558,7 @@ static int cmd_up(const char *want, int restarting, int was) {
         if (rc) {
             say("%s", g_stop ? "stopped while the link came up" : err);
             if (g_stop) state_remove();
-            else start_failed(err);
+            else link_failed(rc, &cfg, err);
             return EXIT_FAIL;
         }
         snprintf(mine.ifname, sizeof mine.ifname, "%s", addr.ifname);
@@ -863,16 +875,16 @@ static void status_publish(int measure) {
     tg_status_store(p, text);
 }
 
-static void status_failed(const char *why, int exclusive) {
+static void status_failed(const char *value, const char *why, int exclusive) {
     sys_test_pause("home.fail");
     char p[NET_PATH_MAX], text[TG_HOME_STATUS_MAX], detail[TG_STATUS_TEXT];
     snprintf(detail, sizeof detail, "%.*s", (int)sizeof detail - 1, why);
     for (char *c = detail; *c; c++)
         if ((unsigned char)*c < 0x20) *c = ' ';
     int n = snprintf(text, sizeof text,
-                     "tone=red\nvalue=Could not start\ndetail=%s\nshort=Failed\ntag=ERROR\nglyph=signal\npill=signal red -\n"
+                     "tone=red\nvalue=%s\ndetail=%s\nshort=Failed\ntag=ERROR\nglyph=signal\npill=signal red -\n"
                      "pill=person grey -\n",
-                     detail);
+                     value, detail);
     if (n < 0 || (size_t)n >= sizeof text) return;
     sys_run_path(p, sizeof p, TG_HOME_STATUS);
     sys_publish(p, 0644, text, (size_t)n, exclusive);

@@ -3,11 +3,14 @@
 The goggles on a network, for other mods: [Screen Cast](../screencast/README.md) streams over it.
 Mods ask this one for a link instead of running radio code themselves.
 
-- **ap** (the default): the goggles host a WPA2 hotspot `ap_ssid` (default `tinkerglass`, password `ap_psk`, default
+Two modes, shown on the goggles and in the app as **Hotspot** and **Join**; the stored values stay `ap` and
+`join` (settings, the CLI, the state file and `network up ap|join` use them).
+
+- **ap**, Hotspot (the default): the goggles host a WPA2 hotspot `ap_ssid` (default `tinkerglass`, password `ap_psk`, default
   `tinkerglass`) on 5 GHz channel 36 by default, or 2.4 GHz when **5 GHz hotspot** is off;
   address `192.168.4.1/24`, DHCP 192.168.4.50 to .150 from
   dnsmasq. No gateway or DNS is handed out, so a PC keeps its own internet route.
-- **join**: the goggles join the Wi-Fi network `ssid` (2.4 or 5 GHz, kept to `band`) with `psk`
+- **join**, Join: the goggles join the Wi-Fi network `ssid` (2.4 or 5 GHz, kept to `band`) with `psk`
   (empty: open) and take an address by DHCP (busybox udhcpc, no default route is added).
 - **DJI's Wi-Fi comes first**: `dji_network` owns the radio while the goggles' own Wi-Fi is on.
   While a hostapd or wpa_supplicant not ours runs, `up` refuses with its pid and touches nothing.
@@ -20,11 +23,16 @@ Mods ask this one for a link instead of running radio code themselves.
   escaped. Unreadable or oversized settings do not start a link. If the saved settings disappear
   while connected, the link stops instead of switching to the default hotspot.
 
-## Settings (`tg network`, the app's Network panel, the goggles' settings)
+## Settings (`tg network`, the app's Network panel, the goggles' Network page)
+
+On the goggles, More → tinkerglass → Mods → Network starts with the switch, then the link's status, then the
+settings. Names, passwords and the country are set in the web app or with `tg network` (the goggles have no
+keyboard): the page lists the ones the mode uses under "Set in the web app", a password only as set, not set or
+the default.
 
 | Key | Default | |
 |---|---|---|
-| `mode` | `ap` | which link More → tinkerglass → Apps → Network and a plain `network up` bring up: `ap`, `join`. It does not turn anything on or off: the switch does (below) |
+| `mode` | `ap` | which link the Network switch and a plain `network up` bring up: `ap` (Hotspot), `join` (Join). It does not turn anything on or off: the switch does (below) |
 | `ssid` | empty | `join` only: the network to join, 1 to 32 bytes, no quotes, backslashes or control characters |
 | `psk` | empty | `join` only, a secret setting: empty (open) or 8 to 63 printable ASCII characters, same exclusions |
 | `ap_ssid` | `tinkerglass` | `ap` only: the hotspot's name, same rules as `ssid` |
@@ -56,7 +64,7 @@ tg dev open network                               # the switch: starts the link,
 
 ### One switch
 
-Whether the link runs is one thing: the More → tinkerglass → Apps → Network switch (`network toggle`, or `network up` and
+Whether the link runs is one thing: the switch at the top of More → tinkerglass → Mods → Network (`network toggle`, or `network up` and
 `network down`; the state file says which). `mode` only picks which link a press brings up, so a
 press starts the last mode saved in settings, from the web panel, or with `tg network` or `tg config network`.
 A refused press keeps it. A one-shot `network up ap|join` runs that mode without changing the saved choice.
@@ -195,9 +203,19 @@ file changes and by the holder each poll, only when its text changes. It names t
 `start`: hotspot (green, the name, address and how many devices, one `device` line each: complete
 rows of the ARP table on its interface, named from dnsmasq's leases), join (the network, address
 and `signal`'s dBm as bars; amber below `network.weak_dbm`), starting or stopping (amber). While
-the link is down there is no file and Home shows Off. A press that brings nothing up (a refused setting, DJI's
-Wi-Fi on) leaves a red file without `pid` that says why, until the next state change replaces it. The Apps switch is on while the state file's
-holder lives.
+the link is down there is no file and Home shows Off. A press that brings nothing up leaves a red file without `pid`
+that says why and what to do, until the next state change replaces it; the Network page shows it under the switch:
+
+| Cause | Reading | Line under it |
+|---|---|---|
+| join without a network name | Not connected | Set the network name and password in the web app |
+| another setting the program refuses | Check the settings | the program's reason |
+| DJI's Wi-Fi on | DJI's Wi-Fi is on | Turn the goggles' own Wi-Fi off first; nothing was touched |
+| the network not joined (wrong password, out of range, outside `band`) | Not connected | the program's reason |
+| anything else | Could not start | the program's reason |
+
+The link's `up` tells them apart by its return value (`NET_FAIL_*` in `src/net_internal.h`); the log keeps the
+full reason. The switch is on while the state file's holder lives.
 
 ### Asking for a link from another mod
 

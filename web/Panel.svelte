@@ -96,12 +96,12 @@
   <h4 id="network-settings">Network</h4>
   <label class="small field mode">Mode
     <select id="network-mode" value={n.mode} disabled={locked} onchange={(e) => save("mode", e.currentTarget.value as Network["mode"])}>
-      <option value="ap">Wi-Fi hotspot: the goggles host a network</option>
-      <option value="join">Wi-Fi join: the goggles join your network</option>
+      <option value="ap">Hotspot: the goggles host a Wi-Fi network</option>
+      <option value="join">Join: the goggles join your Wi-Fi network</option>
     </select>
   </label>
 
-  <p class="small muted">The mode picks the link; the More → tinkerglass → Apps → Network switch on the goggles turns it on and off.</p>
+  <p class="small muted">The mode picks the link; the switch at the top of More → tinkerglass → Mods → Network on the goggles turns it on and off. Names and passwords are set here: the goggles have no keyboard.</p>
 
   {#if n.mode === "ap" && psk === "default"}
     <div class="note warn small" role="alert">
@@ -172,7 +172,7 @@
   </div>
 
   <p class="small muted">
-    Switch it on from More → tinkerglass → Apps → Network on the goggles (the same switch turns it off); Screen Cast then streams over it. These settings apply at once: a link that is up comes up again with them.
+    Switch it on at the top of More → tinkerglass → Mods → Network on the goggles (the same switch turns it off; the page says why when it does not connect); Screen Cast then streams over it. These settings apply at once: a link that is up comes up again with them.
     {#if n.mode === "ap"}The goggles' address on their hotspot is <span class="mono">{AP_ADDRESS}</span>.{:else}The goggles' address is given by your network (your router lists it).{/if}
     Watch Screen Cast with <code>tg screencast --discover</code>; its stream has no password, so anyone on this network can watch it.
   </p>

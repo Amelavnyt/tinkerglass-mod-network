@@ -41,7 +41,7 @@ test("the hotspot channel is 1 to 13 (default 6), channel_5g off or 36 to 48; th
   for (const ok of CHANNELS_5G) assert.equal(invalid("channel_5g", ok), null, ok);
   for (const bad of ["52", "149", "6", ""]) assert.match(invalid("channel_5g", bad)!, /must be 36, 40, 44, 48/, bad);
   assert.match(invalid("mode", "hotspot")!, /must be ap or join/);
-  assert.match(invalid("mode", "off")!, /must be ap or join/, "the switch in Apps is the only on/off");
+  assert.match(invalid("mode", "off")!, /must be ap or join/, "the switch on its page is the only on/off");
   assert.equal(invalid("mode", "join"), null);
 });
 

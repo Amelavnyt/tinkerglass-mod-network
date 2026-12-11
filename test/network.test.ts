@@ -104,7 +104,7 @@ test("a settings read error cannot start a hotspot with the public password", ()
   mkdirSync(unreadable.conf);
   const oversize = fakeRoot({ conf: "#".repeat(9000) + "\nmode=join\n" });
   for (const e of [unreadable, oversize]) {
-    assert.match(drive(e, "up")[0], /^rc=-1 .*settings/i);
+    assert.match(drive(e, "up")[0], /^rc=-2 .*settings/i, "NET_FAIL_SETTINGS");
     assert.deepEqual(commands(e), []);
   }
 });
@@ -170,7 +170,7 @@ test("AP on 5 GHz: hostapd receives the saved country or the contract fallback; 
   assert.match(drive(none, "up")[0], /^rc=0/);
   assert.match(file(none, "hostapd.conf"), /^country_code=US$/m);
   const unknown = fakeRoot({ conf: "mode=ap\nchannel_5g=40\ncountry=ZZ\n" });
-  assert.match(drive(unknown, "up")[0], /^rc=-1 .*needs country/);
+  assert.match(drive(unknown, "up")[0], /^rc=-2 .*needs country/);
   assert.deepEqual(commands(unknown), []);
 });
 
@@ -240,7 +240,7 @@ test("JOIN with a band: an association whose frequency is not reported is not pr
 test("JOIN with a band: associated outside it (the driver chose) is a failure, everything undone", () => {
   const e = fakeRoot({ conf: "mode=join\nssid=Home\npsk=hunter2hunter2\nband=5low\n" });
   writeFileSync(join(e.root, "dry/wpa_cli"), "wpa_state=COMPLETED\nfreq=5745\n");
-  assert.match(drive(e, "up")[0], /^rc=-1 connected to "Home" on channel 149 \(5745 MHz\), outside band=5low/);
+  assert.match(drive(e, "up")[0], /^rc=-4 connected to "Home" on channel 149 \(5745 MHz\), outside band=5low/, "NET_FAIL_JOIN");
   assert.ok(!existsSync(join(e.run, "wpa_supplicant.conf")));
   const auto = fakeRoot({ conf: "mode=join\nssid=Home\npsk=hunter2hunter2\n" });
   writeFileSync(join(auto.root, "dry/wpa_cli"), "wpa_state=COMPLETED\nfreq=5745\n");
@@ -251,7 +251,7 @@ test("JOIN with a band: a wide channel around an allowed primary that reaches th
   const poll = (width: number, center: number) => `wpa_state=COMPLETED\nfreq=5700\nRSSI=-50\nFREQUENCY=5700\nWIDTH=${width} MHz\nCENTER_FRQ1=${center}\n`;
   const e = fakeRoot({ conf: "mode=join\nssid=Home\npsk=hunter2hunter2\nband=5\n" });
   setDry(e, "wpa_cli", poll(80, 5690));
-  assert.match(drive(e, "up")[0], /^rc=-1 connected to "Home" on channel 140 \(5700 MHz, 80 MHz wide: 5650 to 5730 MHz\), outside band=5 /);
+  assert.match(drive(e, "up")[0], /^rc=-4 connected to "Home" on channel 140 \(5700 MHz, 80 MHz wide: 5650 to 5730 MHz\), outside band=5 /);
   const narrow = fakeRoot({ conf: "mode=join\nssid=Home\npsk=hunter2hunter2\nband=5\n" });
   setDry(narrow, "wpa_cli", poll(40, 5690));
   assert.match(drive(narrow, "up")[0], /^rc=0 /);
@@ -305,7 +305,7 @@ test("a running hostapd or wpa_supplicant is never touched: refused with its pid
   for (const comm of ["hostapd", "wpa_supplicant"]) {
     const e = fakeRoot({ conf: "mode=ap\n", procs: { 321: comm, 322: "dji_network" } });
     const [line] = drive(e, "up");
-    assert.match(line, new RegExp(`^rc=-1 ${comm} is already running \\(pid 321\\).*nothing was touched`));
+    assert.match(line, new RegExp(`^rc=-3 ${comm} is already running \\(pid 321\\).*nothing was touched`), "NET_FAIL_BUSY");
     assert.deepEqual(commands(e), []);
   }
 });
@@ -387,7 +387,7 @@ test("a pidfile does not prove ownership: a reused pid (other start time), DJI's
   for (const [why, proc, pidfile] of cases) {
     const e = fakeRoot({ conf: "mode=ap\n", procs: { 555: proc }, pidfiles: { "hostapd.pid": pidfile } });
     const [line] = drive(e, "up");
-    assert.match(line, /^rc=-1 hostapd is already running \(pid 555\)/, why);
+    assert.match(line, /^rc=-3 hostapd is already running \(pid 555\)/, why);
     assert.deepEqual(commands(e), [], why);
     assert.ok(!existsSync(join(e.run, "hostapd.pid")), why);
   }
@@ -795,11 +795,15 @@ test("Home status: the hotspot with its devices, a join with its signal, nothing
   assert.match(statusText(j), new RegExp(`^pid=${joined.pid}\nstart=${joined.start}\n`), "a dead holder's status names it: Home reads it as idle");
 });
 
-test("Home status: a press that brings nothing up says why, until the next state change", () => {
+test("Home status: a press that brings nothing up says why and what to do, until the next state change", () => {
   const e = fakeRoot({ conf: "mode=join\n" });
   assert.equal(cli(e, "toggle").code, 1);
-  assert.equal(statusText(e), "tone=red\nvalue=Could not start\ndetail=ssid must be 1 to 32 bytes\nshort=Failed\ntag=ERROR\nglyph=signal\n" +
-    "pill=signal red -\npill=person grey -\n");
+  assert.equal(statusText(e), "tone=red\nvalue=Not connected\ndetail=Set the network name and password in the web app\nshort=Failed\n" +
+    "tag=ERROR\nglyph=signal\npill=signal red -\npill=person grey -\n");
+  assert.match(readFileSync(join(e.run, "network.log"), "utf8"), /ssid must be 1 to 32 bytes/, "the log keeps the program's reason");
+  const psk = fakeRoot({ conf: "mode=join\nssid=home\npsk=short\n" });
+  assert.equal(cli(psk, "toggle").code, 1);
+  assert.match(statusText(psk), /^tone=red\nvalue=Check the settings\ndetail=psk must be empty \(open network\) or 8 to 63 characters\n/);
   assert.ok(!existsSync(stateFile(e)));
   writeFileSync(e.conf, "mode=ap\n");
   const up = fields(cli(e, "toggle").out);
@@ -809,7 +813,7 @@ test("Home status: a press that brings nothing up says why, until the next state
 
   const dji = fakeRoot({ conf: "mode=ap\n", procs: { 321: "hostapd" } });
   assert.equal(cli(dji, "toggle").code, 1);
-  assert.match(statusText(dji), /^tone=red\nvalue=Could not start\ndetail=hostapd is already running \(pid 321\)/);
+  assert.match(statusText(dji), /^tone=red\nvalue=DJI's Wi-Fi is on\ndetail=Turn the goggles' own Wi-Fi off first; nothing was touched\n/);
 });
 
 test("the failed starter still owns its reservation when it publishes the reason", async () => {
@@ -1254,7 +1258,7 @@ test("JOIN with a band: a channel the AP widened into the O3 video band while DH
   setDry(e, "wpa_cli", "wpa_state=COMPLETED\nfreq=5700\n");
   mkdirSync(join(e.root, "dry/busybox.then"));
   writeFileSync(join(e.root, "dry/busybox.then/wpa_cli"), "wpa_state=COMPLETED\nfreq=5700\nFREQUENCY=5700\nWIDTH=80 MHz\nCENTER_FRQ1=5690\n");
-  assert.match(drive(e, "up")[0], /^rc=-1 connected to "Home" on channel 140 \(5700 MHz, 80 MHz wide: 5650 to 5730 MHz\), outside band=5 /);
+  assert.match(drive(e, "up")[0], /^rc=-4 connected to "Home" on channel 140 \(5700 MHz, 80 MHz wide: 5650 to 5730 MHz\), outside band=5 /);
   assert.ok(!existsSync(join(e.run, "wpa_supplicant.conf")));
   assert.deepEqual(commands(e).slice(-2), RESET);
 });
