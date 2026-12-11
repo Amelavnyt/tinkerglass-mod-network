@@ -31,7 +31,7 @@
     "ssid": { "type": "string", "label": "Network name", "default": "", "live": true, "when": { "mode": "join" }, "help": "The Wi-Fi network to join. 1 to 32 bytes, no quotes or backslashes." },
     "psk": { "type": "string", "label": "Network password", "default": "", "live": true, "secret": true, "when": { "mode": "join" }, "help": "Password of the network to join. Empty: open network." },
     "ap_ssid": { "type": "string", "label": "Hotspot name", "default": "tinkerglass", "live": true, "when": { "mode": "hotspot" }, "help": "1 to 32 bytes, no quotes or backslashes." },
-    "ap_psk": { "type": "string", "label": "Hotspot password", "default": "tinkerglass", "live": true, "secret": true, "when": { "mode": "hotspot" }, "help": "8 to 63 ASCII characters; empty is open. Default is public: change it." },
+    "ap_psk": { "type": "string", "label": "Hotspot password", "default": "tinkerglass", "live": true, "when": { "mode": "hotspot" }, "help": "8 to 63 ASCII characters; empty is open. Default is public: change it." },
     "hotspot_5g": { "type": "bool", "label": "5 GHz hotspot", "default": true, "live": true, "when": { "mode": "hotspot" }, "help": "On: channels 36 to 48. Off: use the 2.4 GHz hotspot channel. Check your local rules before outdoor use." },
     "channel": { "type": "int", "label": "2.4 GHz channel", "default": 6, "min": 1, "max": 13, "step": 1, "live": true, "when": { "mode": "hotspot", "hotspot_5g": false } },
     "channel_5g": { "type": "enum", "label": "5 GHz channel", "default": "36", "options": ["36", "40", "44", "48"], "live": true, "when": { "mode": "hotspot", "hotspot_5g": true } },

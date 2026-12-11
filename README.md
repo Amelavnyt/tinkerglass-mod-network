@@ -36,7 +36,7 @@ the default.
 | `ssid` | empty | `join` only: the network to join, 1 to 32 bytes, no quotes, backslashes or control characters |
 | `psk` | empty | `join` only, a secret setting: empty (open) or 8 to 63 printable ASCII characters, same exclusions |
 | `ap_ssid` | `tinkerglass` | `hotspot` only: the hotspot's name, same rules as `ssid` |
-| `ap_psk` | `tinkerglass` | `hotspot` only, a secret setting: the hotspot's password, same rules as `psk` |
+| `ap_psk` | `tinkerglass` | `hotspot` only: the hotspot's password, same rules as `psk`. Not secret: the goggles' Network page shows it, for typing it on a phone |
 | `hotspot_5g` | on | `hotspot` only: turn off to use 2.4 GHz. A legacy `channel_5g=off` keeps 5 GHz off; a stored 5 GHz channel stays selected |
 | `channel` | `6` | 2.4 GHz hotspot channel, 1 to 13 |
 | `channel_5g` | `36` | 5 GHz hotspot channel: `36`, `40`, `44`, `48` |
@@ -47,7 +47,7 @@ They apply at once: while a link is up, its holder sees a change of the mode or 
 mode uses, takes the link down and runs `up` again; a link that is down
 uses them when it next comes up. `tg network` and the panel check each value as the program
 does ([web/settings.ts](web/settings.ts)) and refuse a bad one. `tg config network` hides
-the password unless `--show-secrets`; that masks it only: `config/network.conf` holds both passwords in plain
+the join password unless `--show-secrets`, and the goggles show it only as set or not set; that masks it only: `config/network.conf` holds both passwords in plain
 text, readable by any process on the goggles. Set the country in the web panel or with `tg network`.
 
 For compatibility, `tg network --channel_5g=off` turns 5 GHz off and a numbered `--channel_5g`
