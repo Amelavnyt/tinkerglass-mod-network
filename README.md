@@ -24,7 +24,7 @@ Mods ask this one for a link instead of running radio code themselves.
 
 | Key | Default | |
 |---|---|---|
-| `mode` | `ap` | which link More → Tinkerglass → Apps → Network and a plain `network up` bring up: `ap`, `join`. It does not turn anything on or off: the switch does (below) |
+| `mode` | `ap` | which link More → tinkerglass → Apps → Network and a plain `network up` bring up: `ap`, `join`. It does not turn anything on or off: the switch does (below) |
 | `ssid` | empty | `join` only: the network to join, 1 to 32 bytes, no quotes, backslashes or control characters |
 | `psk` | empty | `join` only, a secret setting: empty (open) or 8 to 63 printable ASCII characters, same exclusions |
 | `ap_ssid` | `tinkerglass` | `ap` only: the hotspot's name, same rules as `ssid` |
@@ -56,7 +56,7 @@ tg dev open network                               # the switch: starts the link,
 
 ### One switch
 
-Whether the link runs is one thing: the More → Tinkerglass → Apps → Network switch (`network toggle`, or `network up` and
+Whether the link runs is one thing: the More → tinkerglass → Apps → Network switch (`network toggle`, or `network up` and
 `network down`; the state file says which). `mode` only picks which link a press brings up, so a
 press starts the last mode saved in settings, from the web panel, or with `tg network` or `tg config network`.
 A refused press keeps it. A one-shot `network up ap|join` runs that mode without changing the saved choice.
