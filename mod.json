@@ -13,7 +13,7 @@
   },
   "platforms": { "zv902": "1.0.1600" },
   "default": false,
-  "maturity": "alpha",
+  "maturity": "beta",
   "capabilities": ["the Wi-Fi radio (loads the sprdwl driver, runs hostapd or wpa_supplicant, dnsmasq and DHCP, and refuses while DJI's own Wi-Fi is on)", "a process of its own that stays while the link is up, and a state file in this mod's run folder"],
   "build": {
     "bins": {
