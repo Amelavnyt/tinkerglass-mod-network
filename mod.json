@@ -27,7 +27,7 @@
       "run": "network", "args": ["toggle"], "priority": 260, "kind": "toggle", "state": "network/network.state" }
   ],
   "config": {
-    "mode": { "type": "enum", "label": "Mode", "default": "ap", "options": ["ap", "join"], "labels": { "ap": "Hotspot", "join": "Join" }, "live": true, "help": "Which link the Network switch brings up (the switch alone turns it on and off). Hotspot: the goggles host a Wi-Fi network (192.168.4.1) that other devices join; set its password here. Join: the goggles join the Wi-Fi network below, once its name (and password) are set here. Applies at once: a link that is up goes down and comes up in the new mode." },
+    "mode": { "type": "enum", "label": "Mode", "default": "ap", "options": ["ap", "join"], "live": true, "help": "Which link the Network switch brings up (the switch alone turns it on and off). Hotspot: the goggles host a Wi-Fi network (192.168.4.1) that other devices join; set its password here. Join: the goggles join the Wi-Fi network below, once its name (and password) are set here. Applies at once: a link that is up goes down and comes up in the new mode." },
     "ssid": { "type": "string", "label": "Network name", "default": "", "live": true, "when": { "mode": "join" }, "help": "The Wi-Fi network to join. 1 to 32 bytes, no quotes or backslashes." },
     "psk": { "type": "string", "label": "Network password", "default": "", "live": true, "secret": true, "when": { "mode": "join" }, "help": "Password of the network to join. Empty: open network." },
     "ap_ssid": { "type": "string", "label": "Hotspot name", "default": "tinkerglass", "live": true, "when": { "mode": "ap" }, "help": "1 to 32 bytes, no quotes or backslashes." },
