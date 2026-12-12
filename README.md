@@ -3,11 +3,14 @@
 The goggles on a network, for other mods: [Screen Cast](../screencast/README.md) streams over it.
 Mods ask this one for a link instead of running radio code themselves.
 
-- **ap** (the default): the goggles host a WPA2 hotspot `ap_ssid` (default `tinkerglass`, password `ap_psk`, default
+Two modes, `hotspot` and `join`, shown on the goggles and in the app as **Hotspot** and **Join**
+(settings, the CLI, the state file and `network up hotspot|join` use the lower-case values).
+
+- **hotspot** (the default): the goggles host a WPA2 hotspot `ap_ssid` (default `tinkerglass`, password `ap_psk`, default
   `tinkerglass`) on 5 GHz channel 36 by default, or 2.4 GHz when **5 GHz hotspot** is off;
   address `192.168.4.1/24`, DHCP 192.168.4.50 to .150 from
   dnsmasq. No gateway or DNS is handed out, so a PC keeps its own internet route.
-- **join**: the goggles join the Wi-Fi network `ssid` (2.4 or 5 GHz, kept to `band`) with `psk`
+- **join**, Join: the goggles join the Wi-Fi network `ssid` (2.4 or 5 GHz, kept to `band`) with `psk`
   (empty: open) and take an address by DHCP (busybox udhcpc, no default route is added).
 - **DJI's Wi-Fi comes first**: `dji_network` owns the radio while the goggles' own Wi-Fi is on.
   While a hostapd or wpa_supplicant not ours runs, `up` refuses with its pid and touches nothing.
@@ -20,16 +23,21 @@ Mods ask this one for a link instead of running radio code themselves.
   escaped. Unreadable or oversized settings do not start a link. If the saved settings disappear
   while connected, the link stops instead of switching to the default hotspot.
 
-## Settings (`tg network`, the app's Network panel, the goggles' settings)
+## Settings (`tg network`, the app's Network panel, the goggles' Network page)
+
+On the goggles, More → tinkerglass → Mods → Network starts with the switch, then the link's status, then the
+settings. Names, passwords and the country are set in the web app or with `tg network` (the goggles have no
+keyboard): the page lists the ones the mode uses under "Set in the web app", a password only as set, not set or
+the default.
 
 | Key | Default | |
 |---|---|---|
-| `mode` | `ap` | which link More → tinkerglass → Apps → Network and a plain `network up` bring up: `ap`, `join`. It does not turn anything on or off: the switch does (below) |
+| `mode` | `hotspot` | which link the Network switch and a plain `network up` bring up: `hotspot` or `join`. It does not turn anything on or off: the switch does (below) |
 | `ssid` | empty | `join` only: the network to join, 1 to 32 bytes, no quotes, backslashes or control characters |
 | `psk` | empty | `join` only, a secret setting: empty (open) or 8 to 63 printable ASCII characters, same exclusions |
-| `ap_ssid` | `tinkerglass` | `ap` only: the hotspot's name, same rules as `ssid` |
-| `ap_psk` | `tinkerglass` | `ap` only, a secret setting: the hotspot's password, same rules as `psk` |
-| `hotspot_5g` | on | `ap` only: turn off to use 2.4 GHz. A legacy `channel_5g=off` keeps 5 GHz off; a stored 5 GHz channel stays selected |
+| `ap_ssid` | `tinkerglass` | `hotspot` only: the hotspot's name, same rules as `ssid` |
+| `ap_psk` | `tinkerglass` | `hotspot` only: the hotspot's password, same rules as `psk`. Not secret: the goggles' Network page shows it, for typing it on a phone |
+| `hotspot_5g` | on | `hotspot` only: turn off to use 2.4 GHz. A legacy `channel_5g=off` keeps 5 GHz off; a stored 5 GHz channel stays selected |
 | `channel` | `6` | 2.4 GHz hotspot channel, 1 to 13 |
 | `channel_5g` | `36` | 5 GHz hotspot channel: `36`, `40`, `44`, `48` |
 | `band` | `both` | join scanning and association only: `both`, `5low`, `5`, `24` (below) |
@@ -39,7 +47,7 @@ They apply at once: while a link is up, its holder sees a change of the mode or 
 mode uses, takes the link down and runs `up` again; a link that is down
 uses them when it next comes up. `tg network` and the panel check each value as the program
 does ([web/settings.ts](web/settings.ts)) and refuse a bad one. `tg config network` hides
-the password unless `--show-secrets`; that masks it only: `config/network.conf` holds both passwords in plain
+the join password unless `--show-secrets`, and the goggles show it only as set or not set; that masks it only: `config/network.conf` holds both passwords in plain
 text, readable by any process on the goggles. Set the country in the web panel or with `tg network`.
 
 For compatibility, `tg network --channel_5g=off` turns 5 GHz off and a numbered `--channel_5g`
@@ -48,26 +56,29 @@ separate channel picker never changes the toggle.
 
 ```sh
 tg network                                        # show (the password only with --show-psk)
-tg network --mode=ap --ap_psk='a long passphrase' --hotspot_5g=off --channel=11
-tg network --mode=ap --channel_5g=36 --country=DE
+tg network --mode=hotspot --ap_psk='a long passphrase' --hotspot_5g=off --channel=11
+tg network --mode=hotspot --channel_5g=36 --country=DE
 tg network --mode=join --ssid=home --psk='example-passphrase'   # --psk= for an open network
 tg dev open network                               # the switch: starts the link, or stops it when it is up
 ```
 
 ### One switch
 
-Whether the link runs is one thing: the More → tinkerglass → Apps → Network switch (`network toggle`, or `network up` and
+Whether the link runs is one thing: the switch at the top of More → tinkerglass → Mods → Network (`network toggle`, or `network up` and
 `network down`; the state file says which). `mode` only picks which link a press brings up, so a
 press starts the last mode saved in settings, from the web panel, or with `tg network` or `tg config network`.
-A refused press keeps it. A one-shot `network up ap|join` runs that mode without changing the saved choice.
-A fresh install uses `ap`. Change the public hotspot password before switching it on. The flow for a
+A refused press keeps it. A one-shot `network up hotspot|join` runs that mode without changing the saved choice.
+A fresh install uses `hotspot`. Change the public hotspot password before switching it on. The flow for a
 network cast is Network on, then Screen Cast: Screen Cast streams over the link while it is up and
 uses USB otherwise; it never starts one.
 
-**From 0.2.0**: `off` is not a mode any more (a stored `mode=off`, or any unknown value, reads as `ap`, and
+**From 0.2.0**: `off` is not a mode any more (a stored `mode=off`, or any unknown value, reads as the hotspot, and
 `tg network --mode=off` and `tg config network mode=off` are refused: stop the link with the switch), and the band `auto` is called `both`
 (`band=auto` in a stored file or on the command line still reads as `both`). `network up` without a mode
 brings up the configured one and no longer exits 3 for `off`.
+
+The hotspot was stored as `ap` before it was named `hotspot`: a stored `mode=ap` reads as the hotspot,
+which is the default anyway; `--mode=ap` and `network up ap` are refused.
 
 ### Band
 
@@ -106,7 +117,7 @@ receiver. The default 5 GHz hotspot stays clear of both 2.4 GHz and the 5.725 to
 ## The program: `mods/network/bin/network`
 
 ```
-network up [ap|join]              bring the link up (the configured mode, or the one named) and wait for the address
+network up [hotspot|join]         bring the link up (the configured mode, or the one named) and wait for the address
 network down                      take it down, whoever brought it up
 network down --holder=PID:START   take it down only if that holder (as `up` printed it) still holds it
 network status [--json]
@@ -126,7 +137,7 @@ cold join. Behind a `down` it waits, then makes one attempt. Budget `network.up_
 and DHCP). On success the interface has an address and one process named `network` stays behind,
 the **holder**, whose pid and start time are in the state file. The holder takes the link down on
 SIGTERM (`network down`, or `tgd` stopping the session, which stops every program of the install
-area), when hostapd (and dnsmasq for `ap`) or wpa_supplicant is gone, when a joined network
+area), when hostapd (and dnsmasq for `hotspot`) or wpa_supplicant is gone, when a joined network
 moves outside `band`, or when the settings it came up with change (it reads them every
 `network.hold_poll_ms`; a mode named on `up`'s command line is not a change). Before it does, it marks
 the state `stopping`, and an `up` meanwhile waits for the teardown and brings the link up again.
@@ -144,7 +155,7 @@ Exit status: `0` done; `1` failed (the reason on stderr, lines starting `network
 `$TG_RUN_DIR/network.log` (the earlier run in `network.log.1`).
 
 Stdout of `up` and `status` is the state without internal starter identity, plus one line: `changed=0|1` for `up`,
-`configured=ap|join` for `status`. `status --json` prints one object with the same fields but
+`configured=hotspot|join` for `status`. `status --json` prints one object with the same fields but
 `start` (`pid` and `since` as numbers, `null` when down) and the band fields above. The password is
 never printed or stored in the state.
 
@@ -166,7 +177,7 @@ settings (the holder brings it up again with those within a second).
 ```
 state=up                 starting | up | stopping (the file is absent or stale when down)
 link=wifi                the kind of link (below)
-mode=join                ap | join
+mode=join                hotspot | join
 pid=1234                 the holder; live when /proc/<pid>/comm is "network" and its start time is start
 start=8812345            the holder's start time (field 22 of /proc/<pid>/stat); a reused pid has another
 interface=wlan0
@@ -195,9 +206,19 @@ file changes and by the holder each poll, only when its text changes. It names t
 `start`: hotspot (green, the name, address and how many devices, one `device` line each: complete
 rows of the ARP table on its interface, named from dnsmasq's leases), join (the network, address
 and `signal`'s dBm as bars; amber below `network.weak_dbm`), starting or stopping (amber). While
-the link is down there is no file and Home shows Off. A press that brings nothing up (a refused setting, DJI's
-Wi-Fi on) leaves a red file without `pid` that says why, until the next state change replaces it. The Apps switch is on while the state file's
-holder lives.
+the link is down there is no file and Home shows Off. A press that brings nothing up leaves a red file without `pid`
+that says why and what to do, until the next state change replaces it; the Network page shows it under the switch:
+
+| Cause | Reading | Line under it |
+|---|---|---|
+| join without a network name | Not connected | Set the network name and password in the web app |
+| another setting the program refuses | Check the settings | the program's reason |
+| DJI's Wi-Fi on | DJI's Wi-Fi is on | Turn the goggles' own Wi-Fi off first; nothing was touched |
+| the network not joined (wrong password, out of range, outside `band`) | Not connected | the program's reason |
+| anything else | Could not start | the program's reason |
+
+The link's `up` tells them apart by its return value (`NET_FAIL_*` in `src/net_internal.h`); the log keeps the
+full reason. The switch is on while the state file's holder lives.
 
 ### Asking for a link from another mod
 
@@ -213,7 +234,7 @@ Screen Cast only reads `network status`: it never acquires a link and never rele
 
 ## Links
 
-Each mode names a link kind (`src/net_link.c`): `ap` and `join` are **wifi**. The CLI, the state
+Each mode names a link kind (`src/net_link.c`): `hotspot` and `join` are **wifi**. The CLI, the state
 file and the holder do not depend on the kind; a link is three functions: `up` (configure the
 interface and its address, and serve DHCP where the goggles host the network; or the reason, with
 everything undone), `down` (idempotent, also what an earlier run left) and `alive` (the holder polls

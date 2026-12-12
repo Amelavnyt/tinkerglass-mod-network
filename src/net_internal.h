@@ -33,9 +33,17 @@ typedef struct {
 
 /* One kind of link. Each mode names the link that brings it up: ap and join are Wi-Fi; a USB
  * Ethernet link (CDC NCM) would add a mode and an entry here (net_link.c, README "Links"). */
+/* What a failed up returns: the goggles' status tells the user what to do where the cause is known */
+enum {
+    NET_FAIL = -1,            /* anything else: the reason is all there is */
+    NET_FAIL_SETTINGS = -2,   /* the settings cannot start a link (a missing network name, a bad password) */
+    NET_FAIL_BUSY = -3,       /* DJI's Wi-Fi holds the radio: nothing was touched */
+    NET_FAIL_JOIN = -4,       /* the network was not joined in time (wrong password, out of range, not on the band) */
+};
+
 typedef struct {
     const char *name;
-    /* 0 with the interface and its address, or -1 with the reason in err and everything undone */
+    /* 0 with the interface and its address, or a NET_FAIL_* with the reason in err and everything undone */
     int (*up)(const net_cfg_t *c, const volatile sig_atomic_t *stop, net_addr_t *a, char *err, size_t n);
     void (*down)(void);
     /* 1 while the link holds for c; 0 with the reason why it no longer does */
@@ -178,7 +186,7 @@ typedef struct {
     int link_mbps;
     char error[64];
 } wifi_signal_t;
-/* mode ap: the station at peer (an IPv4 address, through the ARP table), else the weakest; join: the access point */
+/* mode hotspot: the station at peer (an IPv4 address, through the ARP table), else the weakest; join: the access point */
 void wifi_signal(const char *mode, const char *ifname, const char *peer, wifi_signal_t *s);
 /* signal_poll's FREQUENCY, WIDTH ("80 MHz", "20 MHz (no HT)") and CENTER_FRQ1/2: 0 without a frequency */
 int poll_span(const char *text, int *mhz, int *lo, int *hi);

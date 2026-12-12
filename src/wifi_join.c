@@ -139,7 +139,7 @@ static int wait_associated(const net_cfg_t *c, const char *ifname, const char *s
         if (join_associated(ifname)) {
             if (c->band == BAND_AUTO) return 0;
             int in = band_check(c, ifname, err, n);
-            if (in) return in > 0 ? 0 : -1;
+            if (in) return in > 0 ? 0 : NET_FAIL_JOIN;
             unknown = 1;
         }
         if (!daemon_alive("wpa_supplicant"))
@@ -147,7 +147,10 @@ static int wait_associated(const net_cfg_t *c, const char *ifname, const char *s
         if (sys_ms() >= end && unknown)
             return net_fail(err, n, "connected to \"%s\", but wpa_supplicant reported no frequency within %d s: band=%s cannot be checked",
                             c->ssid, TG_WIFI_JOIN_ASSOC_MS / 1000, band_name(c->band));
-        if (sys_ms() >= end) return why_not_found(c, ifname, sock, err, n);
+        if (sys_ms() >= end) {
+            why_not_found(c, ifname, sock, err, n);
+            return NET_FAIL_JOIN;
+        }
         if (sys_ms() >= next_scan) {
             sys_run(scan, 1000, NULL, 0);
             next_scan = sys_ms() + SCAN_EVERY_MS;
@@ -243,16 +246,17 @@ int join_up(const net_cfg_t *c, net_addr_t *a, char *err, size_t n) {
     const char *ifname = a->ifname;
     char sock[NET_PATH_MAX], ip[INET_ADDRSTRLEN];
     sys_sockets_dir(sock, sizeof sock);
-    if (start_wpa_supplicant(c, ifname, sock, err, n) || wait_associated(c, ifname, sock, err, n) ||
-        lease(c, ifname, ip, sizeof ip, err, n) || (!wifi_dry_run() && has_address(ifname, ip, err, n)))
-        return -1;
+    if (start_wpa_supplicant(c, ifname, sock, err, n)) return -1;
+    int rc = wait_associated(c, ifname, sock, err, n);
+    if (rc) return rc;
+    if (lease(c, ifname, ip, sizeof ip, err, n) || (!wifi_dry_run() && has_address(ifname, ip, err, n))) return -1;
     /* the rule of wait_associated still holds after DHCP: the connection may have dropped, or the AP moved or
      * widened its channel, while DHCP ran */
     if (!join_associated(ifname))
         return net_fail(err, n, "the connection to \"%s\" dropped while DHCP ran: disconnected", c->ssid);
     if (c->band != BAND_AUTO) {
         int in = band_check(c, ifname, err, n);
-        if (in < 0) return -1;
+        if (in < 0) return NET_FAIL_JOIN;
         if (!in)
             return net_fail(err, n, "connected to \"%s\", but wpa_supplicant reported no frequency after DHCP: band=%s cannot be checked",
                             c->ssid, band_name(c->band));

@@ -176,7 +176,7 @@ static void read_file(const char *path, char *buf, size_t n) {
 /* The hotspot's channel from the hostapd.conf it was started with: the settings may have changed since */
 static void fill_freq_from_running(wifi_signal_t *s, const char *mode) {
     char p[NET_PATH_MAX], text[NET_CONF_MAX], ch[8];
-    if (s->freq_mhz || strcmp(mode, "ap")) return;
+    if (s->freq_mhz || strcmp(mode, "hotspot")) return;
     sys_run_path(p, sizeof p, "hostapd.conf");
     if (sys_read(p, text, sizeof text) > 0 && cfg_value(text, "channel", ch, sizeof ch)) s->freq_mhz = chan_freq(atoi(ch));
 }
@@ -218,7 +218,7 @@ static void signal_join(const char *ifname, wifi_signal_t *s) {
 void wifi_signal(const char *mode, const char *ifname, const char *peer, wifi_signal_t *s) {
     char wl[4096];
     memset(s, 0, sizeof *s);
-    if (!strcmp(mode, "ap")) signal_ap(ifname, peer, s);
+    if (!strcmp(mode, "hotspot")) signal_ap(ifname, peer, s);
     else if (!strcmp(mode, "join")) signal_join(ifname, s);
     if (!s->have_rssi) {
         read_file(TG_WIFI_PROC_WIRELESS, wl, sizeof wl);

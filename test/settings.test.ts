@@ -33,15 +33,16 @@ test("a password is empty (open) or 8 to 63 printable ASCII characters", () => {
   assert.match(invalid("psk", "pässwört")!, /non-ASCII/);
 });
 
-test("the hotspot channel is 1 to 13 (default 6), channel_5g off or 36 to 48; the mode ap or join", () => {
+test("the hotspot channel is 1 to 13 (default 6), channel_5g off or 36 to 48; the mode hotspot or join", () => {
   assert.equal(DEFAULTS.channel, 6);
   for (const ok of ["1", "6", "13"]) assert.equal(invalid("channel", ok), null, ok);
   for (const bad of ["0", "14", "36", "6.5", ""]) assert.match(invalid("channel", bad)!, /must be 1 to 13/, bad);
   assert.deepEqual([CHANNELS_5G, DEFAULTS.channel_5g, DEFAULTS.hotspot_5g], [["36", "40", "44", "48"], "36", true]);
   for (const ok of CHANNELS_5G) assert.equal(invalid("channel_5g", ok), null, ok);
   for (const bad of ["52", "149", "6", ""]) assert.match(invalid("channel_5g", bad)!, /must be 36, 40, 44, 48/, bad);
-  assert.match(invalid("mode", "hotspot")!, /must be ap or join/);
-  assert.match(invalid("mode", "off")!, /must be ap or join/, "the switch in Apps is the only on/off");
+  assert.match(invalid("mode", "ap")!, /must be hotspot or join/, "ap was the stored name of the hotspot");
+  assert.equal(invalid("mode", "hotspot"), null);
+  assert.match(invalid("mode", "off")!, /must be hotspot or join/, "the switch on its page is the only on/off");
   assert.equal(invalid("mode", "join"), null);
 });
 
@@ -59,7 +60,7 @@ test("band and hotspot country", () => {
 });
 
 test("the join band does not restrict the hotspot and leaving country empty is valid", () => {
-  const ap = { mode: "ap" as const, channel: 6, channel_5g: "36", country: "US" };
+  const ap = { mode: "hotspot" as const, channel: 6, channel_5g: "36", country: "US" };
   assert.deepEqual(problems({ ...ap, band: "5low" }), {});
   assert.deepEqual(problems({ ...ap, channel_5g: "36", band: "24" }), {});
   assert.deepEqual(problems({ ...ap, channel_5g: "36", band: "5low" }), {});
@@ -73,15 +74,16 @@ test("stored values read as the program reads them", () => {
   assert.deepEqual(fromConfig({}), DEFAULTS);
   assert.deepEqual(fromConfig({ mode: "join", ssid: "home", psk: "", channel: "20", channel_5g: "44", band: "5low", country: "JP" }),
     { mode: "join", ssid: "home", psk: "", ap_ssid: DEFAULTS.ap_ssid, ap_psk: DEFAULTS.ap_psk, hotspot_5g: true, channel: 13, channel_5g: "44", band: "5low", country: "JP" });
-  assert.equal(fromConfig({ mode: "mesh" }).mode, "ap");
-  assert.equal(fromConfig({ mode: "off" }).mode, "ap", "off was a mode until 0.3.0");
+  assert.equal(fromConfig({ mode: "mesh" }).mode, "hotspot");
+  assert.equal(fromConfig({ mode: "ap" }).mode, "hotspot", "ap was the stored name of the hotspot");
+  assert.equal(fromConfig({ mode: "off" }).mode, "hotspot", "off was a mode until 0.3.0");
   assert.equal(fromConfig({ band: "auto" }).band, "both", "auto was the name of both");
   assert.equal(fromConfig({ channel: "x" }).channel, DEFAULTS.channel);
   assert.equal(fromConfig({ channel: "11" }).channel, 11);
   assert.deepEqual([fromConfig({ channel_5g: "52" }).channel_5g, fromConfig({ band: "x" }).band, fromConfig({ country: "jp" }).country], ["36", "both", "jp"]);
   assert.equal(fromConfig({channel_5g: "off"}).hotspot_5g, false);
   assert.equal(fromConfig({channel_5g: "off", hotspot_5g: "1"}).hotspot_5g, true);
-  assert.deepEqual(toConfig({ mode: "ap", channel: 11 }), { mode: "ap", channel: "11" });
+  assert.deepEqual(toConfig({ mode: "hotspot", channel: 11 }), { mode: "hotspot", channel: "11" });
   assert.deepEqual(problems({ ...DEFAULTS, psk: "short", channel: 14 }), { psk: invalid("psk", "short"), channel: invalid("channel", "14") });
   // an empty join name is fine while join is not the mode; the program refuses to join without one
   assert.deepEqual(problems({ ...DEFAULTS, ssid: "" }), {});

@@ -36,12 +36,12 @@ int wifi_up(const net_cfg_t *c, const volatile sig_atomic_t *stop, net_addr_t *a
     if (err && n) err[0] = 0;
     memset(a, 0, sizeof *a);
     if (c->mode != NET_AP && c->mode != NET_JOIN) return net_fail(err, n, "not a Wi-Fi mode");
-    if (net_cfg_check(c, err, n)) return -1;
+    if (net_cfg_check(c, err, n)) return NET_FAIL_SETTINGS;
     char dir[NET_PATH_MAX];
     sys_run_path(dir, sizeof dir, "");
     sys_mkdirs(dir, 0771);
     daemons_stop(TG_WIFI_DOWN_MS);
-    if (refuse_if_taken(err, n)) return -1;
+    if (refuse_if_taken(err, n)) return NET_FAIL_BUSY;
     sys_stop_on(stop);
     int rc = bring_up(c, a, err, n);
     sys_stop_on(NULL);

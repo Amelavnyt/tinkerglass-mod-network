@@ -60,9 +60,9 @@ static int country_ok(const char *s) {
     return strlen(s) == 2 && s[0] != ' ' && s[1] != ' ' && strstr(TG_WIFI_ISO_COUNTRIES, s) != NULL;
 }
 
-const char *mode_name(net_mode_t m) { return m == NET_JOIN ? "join" : "ap"; }
+const char *mode_name(net_mode_t m) { return m == NET_JOIN ? "join" : "hotspot"; }
 
-/* "off" was a mode until the Network mod's 0.3.0: the switch is the only on/off now, so a stored off (or anything unknown) is the default */
+/* "off" (a mode until the Network mod's 0.3.0), "ap" (the hotspot's old stored name) and anything else unknown read as the hotspot, the default */
 net_mode_t mode_parse(const char *s) { return !strcmp(s, "join") ? NET_JOIN : NET_AP; }
 
 static cfg_source_t config_text(const char *path, char *text, size_t cap) {
