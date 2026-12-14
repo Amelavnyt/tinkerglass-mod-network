@@ -1,0 +1,20 @@
+name: Build and release
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    if: github.ref_type != 'tag'
+    uses: stv0g/tinkerglass/.github/workflows/mod-build.yaml@6733f4a7a399e92beac58f750446493705b0db86
+  release:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    uses: stv0g/tinkerglass/.github/workflows/mod-release.yml@6733f4a7a399e92beac58f750446493705b0db86

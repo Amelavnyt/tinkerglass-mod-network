@@ -201,7 +201,7 @@ complete.
 ### Home
 
 The mod's row and card on the goggles' Home, its line in the LIVE footer and its two pills come from
-`status` in the run directory ([docs/mods.md](../../docs/mods.md), Home), written whenever the state
+`status` in the run directory ([docs/mods.md](https://github.com/tinkerglass-org/tinkerglass/blob/main/docs/mods.md), Home), written whenever the state
 file changes and by the holder each poll, only when its text changes. It names the state's `pid` and
 `start`: hotspot (green, the name, address and how many devices, one `device` line each: complete
 rows of the ARP table on its interface, named from dnsmasq's leases), join (the network, address

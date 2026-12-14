@@ -1,28 +1,26 @@
-<script module lang="ts">
-  import { FIELDS } from "./settings.ts";
-  /** The settings this panel shows itself; the mod card's form leaves them out. */
-  export const handles: string[] = [...FIELDS];
-</script>
-
 <script lang="ts">
-  // Each field is saved on its own once it passes the program's check (settings.ts); all are live.
-  import { app } from "#web/app.svelte.ts";
-  import Icon from "#web/components/Icon.svelte";
+  import { onMount } from "svelte";
+  import type { PanelClient } from "#tg/panel";
   import { AP_ADDRESS, BANDS, CHANNELS_5G, DEFAULTS, FALLBACK_COUNTRY, fromConfig, invalid, LIMITS, problems, pskState, toConfig, type Band, type Field, type Network } from "./settings.ts";
 
+  let { client }: { client: PanelClient } = $props();
   let stored = $state<Record<string, string>>({});
   /** Text being typed that is not saved (yet, or because the check refuses it). */
   let typed = $state<Partial<Record<Field, string>>>({});
   /** Fields left with text the check refuses: their error shows, also while typing on. */
   let refused = $state<Partial<Record<Field, true>>>({});
   let showPsk = $state(false);
+  let busy = $state(false);
+  let ready = $state(false);
+  let message = $state("");
+  let readMessage = $state("");
 
   const n = $derived(fromConfig(stored));
-  const ap = $derived(n.mode === "hotspot");
+  const ap = $derived(n.mode === "ap");
   const sf = $derived(ap ? "ap_ssid" : "ssid");
   const pf = $derived(ap ? "ap_psk" : "psk");
   const psk = $derived(pskState(n[pf]));
-  const locked = $derived(!app.g || (!!app.busy && !app.finalCheck));
+  const locked = $derived(busy || !ready);
   const channels = Array.from({ length: LIMITS.channelMax - LIMITS.channelMin + 1 }, (_, i) => LIMITS.channelMin + i);
   const BAND_TEXT: Record<Band, string> = {
     both: "Both: 2.4 and 5 GHz, any channel",
@@ -32,35 +30,22 @@
   };
   const refusals = $derived(problems(n));
 
-  // read again when the settings changed anywhere (the goggles' settings app too); only the latest read
-  // of the current connection counts, not one that resolves after a reconnect or a newer read
   let reads = 0;
-  function readConfig(g: NonNullable<typeof app.g>) {
+  let active = true;
+  async function readConfig() {
+    if (busy) return;
     const read = ++reads;
-    g.getConfig("network").then((c) => { if (read === reads && app.g === g) stored = c; }, () => {});
-  }
-  $effect(() => {
-    const g = app.g;
-    void app.configTick;
-    void app.status;
-    if (g) readConfig(g);
-  });
-
-  // What was typed, shown or read belongs to the goggles it came from: other goggles attached (or restored)
-  // start clean. The same ones after a re-enumeration or a mode switch keep it: same USB serial, or without
-  // one the same USBDevice.
-  let owner: USBDevice | null = null;
-  $effect(() => {
-    const u = app.usb;
-    if (!u || u === owner) return;
-    const same = owner !== null && !!u.serialNumber && u.serialNumber === owner.serialNumber;
-    if (owner !== null && !same) {
-      typed = {};
-      refused = {};
-      stored = {};
-      showPsk = false;
+    try {
+      const config = await client.getConfig();
+      if (active && read === reads) { stored = config; ready = true; readMessage = ""; }
+    } catch (error) {
+      if (active && read === reads) readMessage = error instanceof Error ? error.message : String(error);
     }
-    owner = u;
+  }
+  onMount(() => {
+    void readConfig();
+    const timer = setInterval(() => void readConfig(), 5000);
+    return () => { active = false; clearInterval(timer); };
   });
 
   const shown = (f: Field) => typed[f] ?? String(n[f]);
@@ -68,19 +53,21 @@
 
   async function save(f: Field, v: Network[Field]) {
     const values = toConfig({ [f]: v });
-    const g = app.g;
-    await app.setConfig("network", values);
-    if (app.error) return;
-    // a save that waited for a reload may finish on a connection that is gone: the new one reads its own. A
-    // read that began before the save would bring back the value it replaced: a new read supersedes it.
-    if (app.g === g && g) {
+    busy = true;
+    message = "";
+    ++reads;
+    try {
+      await client.setConfig(values);
+      if (!active) return;
       stored = { ...stored, ...values };
-      readConfig(g);
-    }
-    // text typed while the save ran is a newer draft: keep it
-    if (typed[f] === undefined || typed[f] === String(v)) {
-      delete typed[f];
-      delete refused[f];
+      if (typed[f] === undefined || typed[f] === String(v)) {
+        delete typed[f];
+        delete refused[f];
+      }
+    } catch (error) {
+      if (active) message = error instanceof Error ? error.message : String(error);
+    } finally {
+      if (active) { busy = false; void readConfig(); }
     }
   }
   /** A text field: saved when it is left with text that passes the check, else kept with the reason. */
@@ -96,37 +83,35 @@
   <h4 id="network-settings">Network</h4>
   <label class="small field mode">Mode
     <select id="network-mode" value={n.mode} disabled={locked} onchange={(e) => save("mode", e.currentTarget.value as Network["mode"])}>
-      <option value="hotspot">Hotspot: the goggles host a Wi-Fi network</option>
-      <option value="join">Join: the goggles join your Wi-Fi network</option>
+      <option value="ap">Wi-Fi hotspot: the goggles host a network</option>
+      <option value="join">Wi-Fi join: the goggles join your network</option>
     </select>
   </label>
 
-  <p class="small muted">The mode picks the link; the switch at the top of More → tinkerglass → Mods → Network on the goggles turns it on and off. Names and passwords are set here: the goggles have no keyboard.</p>
+  <p class="small muted">The mode picks the link; the More → tinkerglass → Apps → Network switch on the goggles turns it on and off.</p>
 
-  {#if n.mode === "hotspot" && psk === "default"}
+  {#if n.mode === "ap" && psk === "default"}
     <div class="note warn small" role="alert">
-      <Icon name="alert" size={18} />
       <strong>The hotspot password is the public default, <code>{DEFAULTS.ap_psk}</code>.</strong>
       <span>Anyone nearby who knows it (it is in the README) can join the hotspot. Set your own below.</span>
     </div>
   {:else if psk === "open"}
     <div class="note warn small" role="alert">
-      <Icon name="alert" size={18} />
-      <strong>No password: {n.mode === "hotspot" ? "an open hotspot" : "an open network"}.</strong>
+      <strong>No password: {n.mode === "ap" ? "an open hotspot" : "an open network"}.</strong>
       <span>Anyone in range can join it.</span>
     </div>
   {/if}
 
   <div class="grid">
-    <label class="small field">{n.mode === "hotspot" ? "Hotspot name" : "Network name"}
+    <label class="small field">{n.mode === "ap" ? "Hotspot name" : "Network name"}
       <input id="network-ssid" type="text" value={shown(sf)} disabled={locked} autocomplete="off" spellcheck="false"
         aria-invalid={!!error(sf)} oninput={(e) => typing(sf, e.currentTarget.value, false)} onchange={(e) => typing(sf, e.currentTarget.value, true)} />
       {#if error(sf)}<span class="err">Not saved: {error(sf)}.</span>
-      {:else if refusals[sf] && typed[sf] === undefined}<span class="err">{n.mode === "hotspot" ? "The hotspot" : "The link"} will not start: the name {refusals[sf]}.</span>
+      {:else if refusals[sf] && typed[sf] === undefined}<span class="err">{n.mode === "ap" ? "The hotspot" : "The link"} will not start: the name {refusals[sf]}.</span>
       {:else}<span class="muted">1 to {LIMITS.ssidMax} bytes, no quotes or backslashes.</span>{/if}
     </label>
     <div class="field small">
-      <label for="network-psk">{n.mode === "hotspot" ? "Hotspot password" : "Network password"}</label>
+      <label for="network-psk">{n.mode === "ap" ? "Hotspot password" : "Network password"}</label>
       <div class="row nowrap">
         <input id="network-psk" type={showPsk ? "text" : "password"} value={shown(pf)} disabled={locked} autocomplete="off" spellcheck="false"
           aria-invalid={!!error(pf)} oninput={(e) => typing(pf, e.currentTarget.value, false)} onchange={(e) => typing(pf, e.currentTarget.value, true)} />
@@ -135,7 +120,7 @@
       {#if error(pf)}<span class="err">Not saved: {error(pf)}.</span>
       {:else}<span class="muted">{LIMITS.pskMin} to {LIMITS.pskMax} ASCII characters, no quotes or backslashes; empty: an open network.</span>{/if}
     </div>
-    {#if n.mode === "hotspot"}
+    {#if n.mode === "ap"}
       <label class="small field"><span>5 GHz hotspot</span>
         <input id="network-hotspot-5g" type="checkbox" checked={n.hotspot_5g} disabled={locked} onchange={(e) => save("hotspot_5g", e.currentTarget.checked)} />
       </label>
@@ -172,10 +157,12 @@
   </div>
 
   <p class="small muted">
-    Switch it on at the top of More → tinkerglass → Mods → Network on the goggles (the same switch turns it off; the page says why when it does not connect); Screen Cast then streams over it. These settings apply at once: a link that is up comes up again with them.
-    {#if n.mode === "hotspot"}The goggles' address on their hotspot is <span class="mono">{AP_ADDRESS}</span>.{:else}The goggles' address is given by your network (your router lists it).{/if}
+    Switch it on from More → tinkerglass → Apps → Network on the goggles (the same switch turns it off); Screen Cast then streams over it. These settings apply at once: a link that is up comes up again with them.
+    {#if n.mode === "ap"}The goggles' address on their hotspot is <span class="mono">{AP_ADDRESS}</span>.{:else}The goggles' address is given by your network (your router lists it).{/if}
     Watch Screen Cast with <code>tg screencast --discover</code>; its stream has no password, so anyone on this network can watch it.
   </p>
+  {#if readMessage}<p role="alert">{readMessage}</p>{/if}
+  {#if message}<p role="alert">{message}</p>{/if}
 </section>
 
 <style>
