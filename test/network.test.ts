@@ -811,6 +811,48 @@ test("Home status warns while 5 GHz is selected: a 5 GHz hotspot, a join band ot
   cli(j, "down");
 });
 
+test("up sets a 5 GHz choice saved before 2.4 GHz was the default back, once; a failed set is tried again", () => {
+  const tgd = "<root>/vendor/tinkerglass/current/bin/tgd config set network";
+  const sets = (e: Env) => commands(e).filter((c) => c.startsWith(tgd));
+  const mark = (e: Env) => existsSync(join(e.root, "data/tinkerglass/data/network", contract.network.band_reset_mark));
+  // the settings live in dry/, where dry/tgd.then/ puts what the real tgd would have stored
+  const saved = (conf: string) => {
+    const root = fakeRoot();
+    const e = { ...root, conf: join(root.root, "dry/network.conf") };
+    writeFileSync(e.conf, conf);
+    mkdirSync(join(e.root, "data/tinkerglass/data/network"), { recursive: true });
+    return e;
+  };
+
+  const e = saved("mode=hotspot\nhotspot_5g=1\nband=5low\n");
+  writeFileSync(join(e.root, "dry/tgd.exit"), "1");
+  cli(e, "up");
+  assert.deepEqual(sets(e), [`${tgd} hotspot_5g=0 band=24`]);
+  assert.ok(!mark(e), "a failed set leaves no mark");
+  assert.match(file(e, "network.log"), /setting a saved 5 GHz choice back to 2\.4 GHz failed \(exit 1\)/);
+  cli(e, "down");
+  rmSync(join(e.root, "dry/tgd.exit"));
+  mkdirSync(join(e.root, "dry/tgd.then"));
+  writeFileSync(join(e.root, "dry/tgd.then/network.conf"), "mode=hotspot\nhotspot_5g=0\nband=24\n");
+  cli(e, "up");
+  assert.equal(sets(e).length, 2, "the next up tries again");
+  assert.ok(mark(e));
+  assert.match(file(e, "hostapd.conf"), /\nhw_mode=g\nchannel=6\n/, "this up is on 2.4 GHz already");
+  assert.match(file(e, "network.log"), /was set back to 2\.4 GHz/);
+  cli(e, "down");
+  writeFileSync(e.conf, "mode=hotspot\nhotspot_5g=1\n");
+  cli(e, "up");
+  assert.equal(sets(e).length, 2, "5 GHz chosen since stays");
+  assert.match(file(e, "hostapd.conf"), /\nhw_mode=a\nchannel=36\n/);
+  cli(e, "down");
+
+  const d = saved("mode=join\nssid=Home Net\n");
+  cli(d, "up");
+  assert.deepEqual(sets(d), [], "nothing saved selects 5 GHz");
+  assert.ok(mark(d));
+  cli(d, "down");
+});
+
 test("Home status: a press that brings nothing up says why and what to do, until the next state change", () => {
   const e = fakeRoot({ conf: "mode=join\n" });
   assert.equal(cli(e, "toggle").code, 1);

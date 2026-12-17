@@ -424,6 +424,36 @@ static void handoff_lost(pid_t child, const state_t *starter, const net_link_t *
     close(lock);
 }
 
+/* Both modes default to 2.4 GHz (README, Band): a 5 GHz choice saved before they did is set back, once.
+ * The mark gets its name only when that is done: an attempt that fails or is killed is made again by the next
+ * up. It is written first: when it cannot be, nothing is set back, rather than every up doing it again.
+ * note: what was done, for the log of this startup. */
+static void band_reset_once(char *note, size_t n) {
+    char mark[NET_PATH_MAX], pending[NET_PATH_MAX + 8], tgd[NET_PATH_MAX];
+    sys_path(mark, sizeof mark, "%s/" TG_NETWORK_MOD "/" TG_NETWORK_BAND_RESET_MARK, TG_PATH_DATA);
+    if (access(mark, F_OK) == 0) return;
+    net_cfg_t c;
+    net_config_mode(&c, NET_AP);        /* the hotspot's channel; the join band is read in either mode */
+    if (c.source == CFG_UNREADABLE) return;
+    snprintf(pending, sizeof pending, "%s.new", mark);
+    int fd = open(pending, O_WRONLY | O_CREAT | O_NOFOLLOW | O_CLOEXEC, 0644);
+    if (fd < 0) return;
+    close(fd);
+    sys_path(tgd, sizeof tgd, "%s/" TG_FILE_TGD, TG_PATH_CURRENT);
+    const char *argv[7] = { tgd, "config", "set", TG_NETWORK_MOD };
+    int args = 4;
+    if (c.channel > 14) argv[args++] = "hotspot_5g=0";
+    if (c.band != BAND_24) argv[args++] = "band=24";
+    if (args > 4) {
+        sys_stop_on(&g_stop);
+        int rc = sys_step("setting a saved 5 GHz choice back to 2.4 GHz", argv, TG_WIFI_CMD_MS, note, n);
+        sys_stop_on(NULL);
+        if (rc) return;
+        snprintf(note, n, "a 5 GHz choice saved before 2.4 GHz became the default was set back to 2.4 GHz");
+    }
+    rename(pending, mark);
+}
+
 /* 0 and the state printed; 1 failed. restart: the holder of a link whose settings changed
  * reserved the state for this process (hold); a down has cancelled it when the state names someone else. was:
  * with a restart of a named mode, the configured mode the old link came up under, else -1. */
@@ -432,7 +462,7 @@ static int cmd_up(const char *want, int restarting, int was) {
     state_t s;
     install_handlers();
     log_open();
-    char dir[NET_PATH_MAX];
+    char dir[NET_PATH_MAX], reset[400] = "";
     sys_run_path(dir, sizeof dir, "");
     sys_mkdirs(dir, 0771);
     state_t joined = {0};
@@ -516,6 +546,7 @@ static int cmd_up(const char *want, int restarting, int was) {
             close(lock);
             return EXIT_FAIL;
         }
+        band_reset_once(reset, sizeof reset);
         net_config(&cfg);
         /* the configured mode changed since the old link came up: as in hold(), that overrides the named mode */
         if (was >= 0 && cfg.mode != (net_mode_t)was) want = NULL;
@@ -546,6 +577,7 @@ static int cmd_up(const char *want, int restarting, int was) {
             return EXIT_FAIL;
         }
         log_rotate();
+        if (reset[0]) say("%s", reset);
         close(lock);
         const state_t starter = mine;
         char err[400];

@@ -86,8 +86,13 @@ A DJI O3 air unit sends its video to the goggles on 5725 to 5850 MHz and listens
 and 5.8 GHz (DJI's O3 specifications); the goggles' Wi-Fi radio sits in the same housing as their
 receiver. 5 GHz Wi-Fi in the goggles was seen to disturb DJI drones' links and the analog picture,
 so both modes default to 2.4 GHz, and Home, the panel, the settings' help and `band_warning` warn
-while 5 GHz is selected. 2.4 GHz is a DJI band too; nothing warns about it. `band` limits where a
-join can scan and associate:
+while 5 GHz is selected. 2.4 GHz is a DJI band too; nothing warns about it.
+
+A 5 GHz choice saved before 2.4 GHz became the default (`hotspot_5g` on, a `band` other than `24`)
+is set back to 2.4 GHz once, by the first `up` after the update, which logs it. A choice saved after
+the update but before that `up` is set back with it; one made later stays.
+
+`band` limits where a join can scan and associate:
 
 | `band` | Channels | |
 |---|---|---|

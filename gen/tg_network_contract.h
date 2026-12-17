@@ -6,6 +6,7 @@
 #define TG_NETWORK_LOG_FILE "network.log"
 #define TG_NETWORK_LOG_MAX_BYTES 65536
 #define TG_NETWORK_WEAK_DBM -70
+#define TG_NETWORK_BAND_RESET_MARK "band-24"
 
 #define TG_WIFI_INTERFACE_PREFIX "wlan"
 #define TG_WIFI_MODULE_NAME "sprdwl_ng"
