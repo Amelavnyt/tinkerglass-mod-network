@@ -846,22 +846,31 @@ static void status_publish(int measure) {
     }
     const int ap = !strcmp(s.mode, "hotspot");
     const char *net = ap ? "router" : "signal", *addr = *s.address ? s.address : "no address yet";
+    /* the state of a hotspot has a country only on 5 GHz; that of a join has its band setting */
+    int five = s.country[0] != 0;
+    if (!ap) five = strcmp(s.band, band_name(BAND_24)) != 0;
+    /* right after the address: the line is cut after about 28 characters on Home and 65 on the mod's page
+     * (seen on Goggles 3) */
+    const char *warn = five ? "  ·  5 GHz may disturb DJI and analog" : "";
     if (k == ST_UP && ap) {
+        const char *tone = five ? "amber" : "green";
         int nd = ap_devices(s.ifname, devices, sizeof devices);
         n = snprintf(text, sizeof text,
-                     "pid=%ld\nstart=%llu\ntone=green\nvalue=%s\ndetail=%s  ·  %d device%s\nshort=Hotspot\ntag=AP\n"
-                     "glyph=router\npill=router green -\npill=person %s %d\n%s",
-                     s.pid, s.start, s.ssid, addr, nd, nd == 1 ? "" : "s", nd ? "green" : "grey", nd, devices);
+                     "pid=%ld\nstart=%llu\ntone=%s\nvalue=%s\ndetail=%s%s  ·  %d device%s\nshort=Hotspot\ntag=AP\n"
+                     "glyph=router\npill=router %s -\npill=person %s %d\n%s",
+                     s.pid, s.start, tone, s.ssid, addr, warn, nd, nd == 1 ? "" : "s", tone, nd ? "green" : "grey", nd,
+                     devices);
     } else if (k == ST_UP) {
         int rssi = 0, have = measure && is_wifi(&s) && join_rssi(s.ifname, &rssi);
         int bars = have ? signal_bars(rssi) : 0;
         const char *tone = have && rssi < TG_NETWORK_WEAK_DBM ? "amber" : "green";
+        if (five) tone = "amber";
         char dbm[24] = "";
         if (have) snprintf(dbm, sizeof dbm, "  ·  %d dBm", rssi);
         n = snprintf(text, sizeof text,
-                     "pid=%ld\nstart=%llu\ntone=%s\nvalue=%s\ndetail=%s%s\nshort=Joined\ntag=JOIN\nglyph=signal\nlevel=%d\n"
+                     "pid=%ld\nstart=%llu\ntone=%s\nvalue=%s\ndetail=%s%s%s\nshort=Joined\ntag=JOIN\nglyph=signal\nlevel=%d\n"
                      "pill=signal %s - %d\npill=person grey -\n",
-                     s.pid, s.start, tone, s.ssid, addr, dbm, bars, tone, bars);
+                     s.pid, s.start, tone, s.ssid, addr, warn, dbm, bars, tone, bars);
     } else {
         int starting = k == ST_STARTING;
         n = snprintf(text, sizeof text,

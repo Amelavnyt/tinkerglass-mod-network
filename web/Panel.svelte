@@ -17,6 +17,7 @@
 
   const n = $derived(fromConfig(stored));
   const ap = $derived(n.mode === "hotspot");
+  const fiveGhz = $derived(ap ? n.hotspot_5g : n.band !== "24");
   const sf = $derived(ap ? "ap_ssid" : "ssid");
   const pf = $derived(ap ? "ap_psk" : "psk");
   const psk = $derived(pskState(n[pf]));
@@ -24,7 +25,7 @@
   const channels = Array.from({ length: LIMITS.channelMax - LIMITS.channelMin + 1 }, (_, i) => LIMITS.channelMin + i);
   const BAND_TEXT: Record<Band, string> = {
     both: "Both: 2.4 and 5 GHz, any channel",
-    "5low": "5 GHz channels 36 to 48 (for flying a DJI O3)",
+    "5low": "5 GHz channels 36 to 48",
     "5": "5 GHz below 5.725 GHz",
     "24": "2.4 GHz only",
   };
@@ -102,6 +103,13 @@
     </div>
   {/if}
 
+  {#if fiveGhz}
+    <div class="note warn small" role="alert">
+      <strong>5 GHz Wi-Fi in the goggles can disturb DJI drones and the analog picture.</strong>
+      <span>{ap ? "Turn 5 GHz hotspot off" : "Set the join band to 2.4 GHz"} unless you need 5 GHz.</span>
+    </div>
+  {/if}
+
   <div class="grid">
     <label class="small field">{n.mode === "hotspot" ? "Hotspot name" : "Network name"}
       <input id="network-ssid" type="text" value={shown(sf)} disabled={locked} autocomplete="off" spellcheck="false"
@@ -151,7 +159,6 @@
         <select id="network-band" value={n.band} disabled={locked} onchange={(e) => save("band", e.currentTarget.value as Band)}>
           {#each BANDS as b (b)}<option value={b}>{BAND_TEXT[b]}</option>{/each}
         </select>
-        <span class="muted">A DJI O3 sends video on 5.725 to 5.850 GHz and listens on 2.4 GHz: choose 5 GHz channels 36 to 48 while flying.</span>
       </label>
     {/if}
   </div>
