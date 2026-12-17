@@ -83,12 +83,8 @@ int band_list(wifi_band_t b, char sep, char *out, size_t n) {
 }
 
 const char *band_warning(int lo, int hi, char *out, size_t n) {
-    if (lo < 2500 && hi > 2400)
-        snprintf(out, n, "2.4 GHz: the O3 uplink band; band=5low avoids it");
-    else if (hi > O3_VIDEO_LOW && lo < O3_VIDEO_HIGH)
-        snprintf(out, n, "5.8 GHz: inside the O3 video band (%d to %d MHz); band=5low avoids it", O3_VIDEO_LOW, O3_VIDEO_HIGH);
-    else
-        return NULL;
+    if (hi < 5000 || lo >= 5925) return NULL;
+    snprintf(out, n, "5 GHz: can disturb DJI drones and the analog picture; 2.4 GHz avoids it");
     return out;
 }
 

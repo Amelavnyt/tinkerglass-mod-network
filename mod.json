@@ -101,12 +101,12 @@
     "hotspot_5g": {
       "type": "bool",
       "label": "5 GHz hotspot",
-      "default": true,
+      "default": false,
       "live": true,
       "when": {
         "mode": "hotspot"
       },
-      "help": "On: channels 36 to 48. Off: use the 2.4 GHz hotspot channel. Check your local rules before outdoor use."
+      "help": "On: channels 36 to 48; 5 GHz can disturb DJI drones and the analog picture. Off: use the 2.4 GHz hotspot channel. Check your local rules before outdoor use."
     },
     "channel": {
       "type": "int",
@@ -140,7 +140,7 @@
     "band": {
       "type": "enum",
       "label": "Join band",
-      "default": "both",
+      "default": "24",
       "options": [
         "both",
         "5low",
@@ -151,7 +151,7 @@
       "when": {
         "mode": "join"
       },
-      "help": "Where to scan and join. both: 2.4 and 5 GHz. 5low: channels 36 to 48. 5: 5 GHz below 5.725 GHz. 24: 2.4 GHz only."
+      "help": "Where to scan and join. both: 2.4 and 5 GHz. 5low: channels 36 to 48. 5: 5 GHz below 5.725 GHz. 24: 2.4 GHz only. 5 GHz can disturb DJI drones and the analog picture."
     },
     "country": {
       "type": "string",

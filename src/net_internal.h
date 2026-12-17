@@ -169,8 +169,7 @@ const char *band_text(wifi_band_t b);
 int band_list(wifi_band_t b, char sep, char *out, size_t n);
 int chan_freq(int channel);
 int freq_chan(int mhz);
-/* why a channel from lo to hi MHz is a bad place near an O3 air unit (2.4 GHz uplink, 5.725 to 5.850 GHz video),
- * or NULL */
+/* why a channel from lo to hi MHz is a bad place for the goggles' Wi-Fi (5 GHz: README, Band), or NULL */
 const char *band_warning(int lo, int hi, char *out, size_t n);
 /* -1 with the reason when `wpa_cli scan_results` shows c->ssid only on channels its band does not allow; else 0 */
 int band_seen(const net_cfg_t *c, const char *scan_results, char *err, size_t n);

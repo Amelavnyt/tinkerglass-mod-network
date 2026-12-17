@@ -7,10 +7,10 @@ Two modes, `hotspot` and `join`, shown on the goggles and in the app as **Hotspo
 (settings, the CLI, the state file and `network up hotspot|join` use the lower-case values).
 
 - **hotspot** (the default): the goggles host a WPA2 hotspot `ap_ssid` (default `tinkerglass`, password `ap_psk`, default
-  `tinkerglass`) on 5 GHz channel 36 by default, or 2.4 GHz when **5 GHz hotspot** is off;
+  `tinkerglass`) on 2.4 GHz channel 6 by default, or 5 GHz channel 36 when **5 GHz hotspot** is on;
   address `192.168.4.1/24`, DHCP 192.168.4.50 to .150 from
   dnsmasq. No gateway or DNS is handed out, so a PC keeps its own internet route.
-- **join**, Join: the goggles join the Wi-Fi network `ssid` (2.4 or 5 GHz, kept to `band`) with `psk`
+- **join**, Join: the goggles join the Wi-Fi network `ssid` (2.4 GHz by default, kept to `band`) with `psk`
   (empty: open) and take an address by DHCP (busybox udhcpc, no default route is added).
 - **DJI's Wi-Fi comes first**: `dji_network` owns the radio while the goggles' own Wi-Fi is on.
   While a hostapd or wpa_supplicant not ours runs, `up` refuses with its pid and touches nothing.
@@ -37,10 +37,10 @@ the default.
 | `psk` | empty | `join` only, a secret setting: empty (open) or 8 to 63 printable ASCII characters, same exclusions |
 | `ap_ssid` | `tinkerglass` | `hotspot` only: the hotspot's name, same rules as `ssid` |
 | `ap_psk` | `tinkerglass` | `hotspot` only: the hotspot's password, same rules as `psk`. Not secret: the goggles' Network page shows it, for typing it on a phone |
-| `hotspot_5g` | on | `hotspot` only: turn off to use 2.4 GHz. A legacy `channel_5g=off` keeps 5 GHz off; a stored 5 GHz channel stays selected |
+| `hotspot_5g` | off | `hotspot` only: turn on to use 5 GHz. A stored `channel_5g` alone does not turn it on |
 | `channel` | `6` | 2.4 GHz hotspot channel, 1 to 13 |
 | `channel_5g` | `36` | 5 GHz hotspot channel: `36`, `40`, `44`, `48` |
-| `band` | `both` | join scanning and association only: `both`, `5low`, `5`, `24` (below) |
+| `band` | `24` | join scanning and association only: `both`, `5low`, `5`, `24` (below) |
 | `country` | `US` | 5 GHz hotspot country; a saved ISO country code wins, empty uses the default |
 
 They apply at once: while a link is up, its holder sees a change of the mode or of the settings that
@@ -84,14 +84,22 @@ which is the default anyway; `--mode=ap` and `network up ap` are refused.
 
 A DJI O3 air unit sends its video to the goggles on 5725 to 5850 MHz and listens for them on 2.4
 and 5.8 GHz (DJI's O3 specifications); the goggles' Wi-Fi radio sits in the same housing as their
-receiver. The default 5 GHz hotspot stays clear of both 2.4 GHz and the 5.725 to 5.850 GHz video band used by DJI O3/O4. `band` limits where a join can scan and associate:
+receiver. 5 GHz Wi-Fi in the goggles was seen to disturb DJI drones' links and the analog picture,
+so both modes default to 2.4 GHz, and Home, the panel, the settings' help and `band_warning` warn
+while 5 GHz is selected. 2.4 GHz is a DJI band too; nothing warns about it.
+
+A 5 GHz choice saved before 2.4 GHz became the default (`hotspot_5g` on, a `band` other than `24`)
+is set back to 2.4 GHz once, by the first `up` after the update, which logs it. A choice saved after
+the update but before that `up` is set back with it; one made later stays.
+
+`band` limits where a join can scan and associate:
 
 | `band` | Channels | |
 |---|---|---|
 | `both` | any | 2.4 and 5 GHz, the driver's choice |
-| `5low` | 36 to 48 (5180 to 5240 MHz) | the setting for flying a DJI O3; the hotspot's `channel_5g` choices are the same channels, but a join has no channel to choose, so this stays a band |
+| `5low` | 36 to 48 (5180 to 5240 MHz) | the hotspot's `channel_5g` choices are the same channels, but a join has no channel to choose, so this stays a band |
 | `5` | 36 to 64, 100 to 140 | every 5 GHz channel whose 20 MHz stays below 5725 MHz |
-| `24` | 1 to 13 | 2.4 GHz only |
+| `24` | 1 to 13 | 2.4 GHz only, the default |
 
 - **join**: wpa_supplicant scans and joins only on the band's channels (`freq_list`, `scan_freq`)
   and never scans in the background (`bgscan=""`). When the network is not found in time, one
@@ -110,9 +118,8 @@ receiver. The default 5 GHz hotspot stays clear of both 2.4 GHz and the 5.725 to
   for using the correct country and complying with local power and outdoor-use rules. Set the actual
   country with `tg network --country=CC` or in the web panel, or turn **5 GHz hotspot** off.
 - `status --json` and `signal` report `band_setting`, `allowed_mhz` (`null` for `both`), where the
-  radio is (`band` `2.4|5|6`, `channel`, `freq_mhz`) and `band_warning` when the channel it
-  occupies (its width, for a join) reaches an O3 band (2.4 GHz, or 5725 to 5850 MHz). The hotspot
-  uses 20 MHz (`ieee80211n` without HT40).
+  radio is (`band` `2.4|5|6`, `channel`, `freq_mhz`) and `band_warning` while it is on
+  5 GHz. The hotspot uses 20 MHz (`ieee80211n` without HT40).
 
 ## The program: `mods/network/bin/network`
 
