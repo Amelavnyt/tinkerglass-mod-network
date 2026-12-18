@@ -5,10 +5,11 @@
 
 #include "net_internal.h"
 
-static void up(const net_cfg_t *c) {
+/* make: as `network up` does, a hotspot without a saved password gets one first */
+static void up(net_cfg_t *c, int make) {
     char err[512];
     net_addr_t a;
-    int rc = wifi_up(c, NULL, &a, err, sizeof err);
+    int rc = make && net_hotspot_psk(c, err, sizeof err) < 0 ? NET_FAIL_SETTINGS : wifi_up(c, NULL, &a, err, sizeof err);
     printf("rc=%d %s\n", rc, rc ? err : a.ifname);
     if (!rc) printf("ip=%s\n", a.ip);
 }
@@ -45,7 +46,7 @@ int main(int argc, char **argv) {
         printf("mode=%s ssid=%s psk=%s channel=%d band=%s country=%s\n", mode_name(c.mode), c.ssid, c.psk, c.channel, band_name(c.band), c.country);
     } else if (!strcmp(cmd, "up") || !strcmp(cmd, "updown")) {
         net_config(&c);
-        up(&c);
+        up(&c, 1);
         if (!strcmp(cmd, "updown")) {
             wifi_down();
             wifi_down();
@@ -59,7 +60,7 @@ int main(int argc, char **argv) {
         c.channel = atoi(argv[5]);
         if (argc == 8 && !band_parse(argv[6], &c.band)) return 2;
         if (argc == 8) snprintf(c.country, sizeof c.country, "%s", argv[7]);
-        up(&c);
+        up(&c, 0);
     } else if (!strcmp(cmd, "down")) {
         wifi_down();
         wifi_down();

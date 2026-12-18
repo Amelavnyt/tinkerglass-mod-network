@@ -2,7 +2,7 @@
 // refuses (src/net_config.c) and nothing it takes.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { bandChannels, CHANNELS_5G, DEFAULTS, FALLBACK_COUNTRY, fromConfig, invalid, problems, pskState, toConfig } from "../web/settings.ts";
+import { bandChannels, CHANNELS_5G, DEFAULTS, FALLBACK_COUNTRY, fromConfig, invalid, problems, PUBLIC_PSK, pskState, toConfig } from "../web/settings.ts";
 
 test("the name is 1 to 32 bytes of UTF-8, not characters", () => {
   assert.equal(invalid("ssid", "a".repeat(32)), null);
@@ -31,6 +31,10 @@ test("a password is empty (open) or 8 to 63 printable ASCII characters", () => {
   assert.equal(invalid("psk", "a".repeat(63)), null);
   assert.match(invalid("psk", "a".repeat(64))!, /this is 64/);
   assert.match(invalid("psk", "pässwört")!, /non-ASCII/);
+  // the hotspot's: empty is not open, the goggles make one
+  assert.equal(invalid("ap_psk", ""), null);
+  assert.match(invalid("ap_psk", "a".repeat(7))!, /^must be 8 to 63 characters, or empty for the goggles to make one \(this is 7\)$/);
+  assert.equal(DEFAULTS.ap_psk, "", "no password everyone knows: the goggles make one");
 });
 
 test("the hotspot channel is 1 to 13 (default 6), channel_5g off or 36 to 48; the mode hotspot or join", () => {
@@ -92,7 +96,9 @@ test("stored values read as the program reads them", () => {
 });
 
 test("the password state", () => {
-  assert.equal(pskState(DEFAULTS.ap_psk), "default");
-  assert.equal(pskState(""), "open");
+  assert.equal(pskState(DEFAULTS.ap_psk), "unmade");
+  assert.equal(pskState(PUBLIC_PSK), "public");
   assert.equal(pskState("correct horse"), "set");
+  assert.equal(pskState("", "psk"), "open");
+  assert.equal(pskState(PUBLIC_PSK, "psk"), "set", "a joined network's password is the network's");
 });

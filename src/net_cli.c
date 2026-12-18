@@ -582,7 +582,10 @@ static int cmd_up(const char *want, int restarting, int was) {
         const state_t starter = mine;
         char err[400];
         net_addr_t addr;
-        int rc = link->up(&cfg, &g_stop, &addr, err, sizeof err);
+        /* before link->up and hold(): the link and its holder use the saved password */
+        int made = net_hotspot_psk(&cfg, err, sizeof err);
+        if (made > 0) say("no hotspot password was saved: made a random one and saved it (the goggles' Network page and the web app show it)");
+        int rc = made < 0 ? NET_FAIL_SETTINGS : link->up(&cfg, &g_stop, &addr, err, sizeof err);
         if (rc == 0 && g_stop) {
             link->down();
             rc = -1;

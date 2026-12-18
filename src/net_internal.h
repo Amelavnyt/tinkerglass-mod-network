@@ -83,6 +83,10 @@ int net_cli(int argc, char **argv);
 void net_config_mode(net_cfg_t *c, net_mode_t mode);
 void net_config(net_cfg_t *c);
 int net_cfg_check(const net_cfg_t *c, char *err, size_t n);
+/* A hotspot (c->mode NET_AP) with no password saved gets one: made at random, saved as ap_psk (under the
+ * settings lock, config/.lock) and put in c. 1 made, 0 nothing to do (or one was saved meanwhile: now in c),
+ * -1 with the reason (nothing saved; c->psk stays empty, which net_cfg_check refuses for a hotspot). */
+int net_hotspot_psk(net_cfg_t *c, char *err, size_t n);
 int net_cfg_same(const net_cfg_t *a, const net_cfg_t *b);
 /* key's value in key=value text (the first line of it); 1 when there */
 int cfg_value(const char *text, const char *key, char *out, size_t n);

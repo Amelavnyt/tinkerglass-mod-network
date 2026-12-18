@@ -150,10 +150,40 @@ test("AP: hostapd and dnsmasq configs, and the commands in order", () => {
   ]);
 });
 
-test("AP: an empty psk is an open network", () => {
-  const e = fakeRoot({ conf: "mode=hotspot\nap_psk=\n" });
-  assert.deepEqual(drive(e, "up"), ["rc=0 wlan0", "ip=192.168.4.1"]);
-  assert.ok(!file(e, "hostapd.conf").includes("wpa"));
+test("AP: never open: without a saved password the first start makes one, saves it and keeps it", () => {
+  const PSK = /^[a-hj-km-np-z2-9]{4}(-[a-hj-km-np-z2-9]{4}){3}$/;
+  const passphrase = (e: Env) => /^wpa_passphrase=(.*)$/m.exec(file(e, "hostapd.conf"))?.[1];
+  // no settings at all, an empty one, one in a long file: each gets its own, saved as ap_psk in place
+  const fresh = fakeRoot();
+  assert.deepEqual(drive(fresh, "up"), ["rc=0 wlan0", "ip=192.168.4.1"]);
+  const made = passphrase(fresh)!;
+  assert.match(made, PSK);
+  assert.match(file(fresh, "hostapd.conf"), /\nwpa=2\nwpa_key_mgmt=WPA-PSK\nrsn_pairwise=CCMP\nwpa_passphrase=/);
+  assert.equal(readFileSync(fresh.conf, "utf8"), `ap_psk=${made}\n`);
+  assert.equal(statModeOf(fresh.conf), 0o644, "as tgc_cfg_set writes settings");
+  assert.ok(existsSync(join(fresh.root, ".lock")), "under the settings writers' lock");
+  drive(fresh, "updown");
+  assert.ok(!existsSync(join(fresh.run, "hostapd.conf")), "down removes hostapd.conf");
+  assert.deepEqual(drive(fresh, "up"), ["rc=0 wlan0", "ip=192.168.4.1"]);
+  assert.equal(passphrase(fresh), made, "the saved one stays");
+  const empty = fakeRoot({ conf: "mode=hotspot\nap_psk=\nchannel=11\n\nap_psk=second\nhotspot_5g=0\n" });
+  drive(empty, "up");
+  const other = passphrase(empty)!;
+  assert.match(other, PSK);
+  assert.notEqual(other, made, "each goggles their own");
+  assert.equal(readFileSync(empty.conf, "utf8"), `mode=hotspot\nap_psk=${other}\nchannel=11\nhotspot_5g=0\n`, "the first ap_psk line, as tgc_cfg_set");
+  assert.match(drive(empty, "config")[0], new RegExp(` psk=${other} channel=11 `));
+  // the joined network's empty password stays open; a join never makes a hotspot password
+  const cafe = fakeRoot({ conf: "mode=join\nssid=Cafe\npsk=\n" });
+  drive(cafe, "up");
+  assert.doesNotMatch(readFileSync(cafe.conf, "utf8"), /ap_psk/);
+  // nothing could be saved: no hotspot (not an open one), nothing touched
+  const full = "mode=hotspot\n" + "#".repeat(8170) + "\n";
+  const blocked = fakeRoot({ conf: full });
+  assert.equal(drive(blocked, "up")[0], "rc=-2 cannot save a hotspot password: the settings are full");
+  assert.deepEqual(commands(blocked), []);
+  assert.equal(readFileSync(blocked.conf, "utf8"), full);
+  assert.match(drive(fakeRoot(), "cfg", "hotspot", "net", "", "6")[0], /^rc=-2 the hotspot needs a password/);
 });
 
 test("AP on 5 GHz: hostapd receives the saved country or the contract fallback; 2.4 GHz needs neither", () => {
@@ -319,8 +349,10 @@ test("bad ssid, psk and channel are refused before anything runs", () => {
     [["hotspot", "a\"b", "secret123", "6"], /ssid cannot contain/],
     [["join", "a\\b", "secret123", "6"], /ssid cannot contain/],
     [["hotspot", "a\nb", "secret123", "6"], /ssid cannot contain/],
-    [["hotspot", "net", "short", "6"], /psk must be empty/],
-    [["hotspot", "net", "x".repeat(64), "6"], /psk must be empty/],
+    [["hotspot", "net", "short", "6"], /psk must be 8 to 63 characters \(empty: the goggles make one\)/],
+    [["hotspot", "net", "x".repeat(64), "6"], /psk must be 8 to 63/],
+    [["join", "net", "short", "6"], /psk must be empty \(open network\) or 8 to 63/],
+    [["hotspot", "net", "", "6"], /the hotspot needs a password/],
     [["join", "net", "pass\"word1", "6"], /psk cannot contain/],
     [["hotspot", "net", "secret123", "14"], /channel must be 1 to 13 \(2\.4 GHz\) or 36, 40, 44 or 48 \(5 GHz\)/],
     [["hotspot", "net", "secret123", "0"], /channel must be 1 to 13/],
@@ -1252,13 +1284,13 @@ test("CLI: a mode change while up applies at once: a new holder brings the link 
 });
 
 test("CLI: a mode named on up is no change; the other mode's settings are none either; the link's own are", async () => {
-  const e = fakeRoot({ conf: "mode=join\nssid=Home Net\npsk=hunter2hunter2\n" });
+  const e = fakeRoot({ conf: "mode=join\nssid=Home Net\npsk=hunter2hunter2\nap_psk=hotspot-pass\n" });
   const ap = fields(cli(e, "up", "hotspot").out);
-  writeFileSync(e.conf, "mode=join\nssid=Home Net\npsk=other-password\n");
+  writeFileSync(e.conf, "mode=join\nssid=Home Net\npsk=other-password\nap_psk=hotspot-pass\n");
   await sleep(2500);
   assert.equal(stateNow(e).pid, ap.pid, "the join password is not the hotspot's");
   // the hotspot's own settings restart it, still as the hotspot `up hotspot` asked for
-  writeFileSync(e.conf, "mode=join\nssid=Home Net\npsk=other-password\nhotspot_5g=0\nchannel=11\nap_ssid=Elsewhere\n");
+  writeFileSync(e.conf, "mode=join\nssid=Home Net\npsk=other-password\nap_psk=hotspot-pass\nhotspot_5g=0\nchannel=11\nap_ssid=Elsewhere\n");
   await until("a new hotspot", () => stateNow(e).state === "up" && stateNow(e).pid !== ap.pid);
   assert.deepEqual([stateNow(e).mode, stateNow(e).ssid], ["hotspot", "Elsewhere"]);
   assert.match(readFileSync(join(e.run, "hostapd.conf"), "utf8"), /^channel=11$/m);
@@ -1266,10 +1298,15 @@ test("CLI: a mode named on up is no change; the other mode's settings are none e
 
   const f = fakeRoot({ conf: "mode=hotspot\nssid=Home Net\n" });
   const first = fields(cli(f, "up").out);
-  writeFileSync(f.conf, "mode=hotspot\nssid=Other Net\nband=auto\n");
+  // the password the first start made and saved, kept by every settings writer
+  const made = /^ap_psk=.*$/m.exec(readFileSync(f.conf, "utf8"))![0];
+  const log = readFileSync(join(f.run, "network.log"), "utf8");
+  assert.match(log, /no hotspot password was saved: made a random one and saved it/);
+  assert.ok(!log.includes(made.slice(7)), "the log, shared in bug reports, never holds it");
+  writeFileSync(f.conf, `mode=hotspot\nssid=Other Net\nband=auto\n${made}\n`);
   await sleep(2500);
   assert.equal(stateNow(f).pid, first.pid);
-  writeFileSync(f.conf, "mode=hotspot\nssid=Other Net\nhotspot_5g=0\nchannel=11\n");
+  writeFileSync(f.conf, `mode=hotspot\nssid=Other Net\nhotspot_5g=0\nchannel=11\n${made}\n`);
   await until("a new hotspot", () => stateNow(f).state === "up" && stateNow(f).pid !== first.pid);
   assert.match(readFileSync(join(f.run, "hostapd.conf"), "utf8"), /^channel=11$/m);
   cli(f, "down");
