@@ -25,3 +25,9 @@ Licensed under the GNU Affero General Public License v3.0 or later. See LICENSE.
 
 Not affiliated with, authorized, or endorsed by DJI. DJI, Goggles 3, and related
 product names are trademarks of SZ DJI Technology Co., Ltd.
+
+Modified version
+
+This version of Network was modified by Amelavnyt (December 2026): the hotspot gets a
+random password of its own the first time it starts, instead of the public default, and
+is never open. Source: https://github.com/Amelavnyt/tinkerglass-mod-network
