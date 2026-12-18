@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import type { PanelClient } from "#tg/panel";
-  import { AP_ADDRESS, BANDS, CHANNELS_5G, DEFAULTS, FALLBACK_COUNTRY, fromConfig, invalid, LIMITS, problems, pskState, toConfig, type Band, type Field, type Network } from "./settings.ts";
+  import { AP_ADDRESS, BANDS, CHANNELS_5G, FALLBACK_COUNTRY, fromConfig, invalid, LIMITS, problems, PUBLIC_PSK, pskState, toConfig, type Band, type Field, type Network } from "./settings.ts";
 
   let { client }: { client: PanelClient } = $props();
   let stored = $state<Record<string, string>>({});
@@ -20,7 +20,7 @@
   const fiveGhz = $derived(ap ? n.hotspot_5g : n.band !== "24");
   const sf = $derived(ap ? "ap_ssid" : "ssid");
   const pf = $derived(ap ? "ap_psk" : "psk");
-  const psk = $derived(pskState(n[pf]));
+  const psk = $derived(pskState(n[pf], pf));
   const locked = $derived(busy || !ready);
   const channels = Array.from({ length: LIMITS.channelMax - LIMITS.channelMin + 1 }, (_, i) => LIMITS.channelMin + i);
   const BAND_TEXT: Record<Band, string> = {
@@ -91,11 +91,13 @@
 
   <p class="small muted">The mode picks the link; the switch at the top of More → tinkerglass → Mods → Network on the goggles turns it on and off. Names and passwords are set here: the goggles have no keyboard.</p>
 
-  {#if n.mode === "hotspot" && psk === "default"}
+  {#if psk === "public"}
     <div class="note warn small" role="alert">
-      <strong>The hotspot password is the public default, <code>{DEFAULTS.ap_psk}</code>.</strong>
-      <span>Anyone nearby who knows it (it is in the README) can join the hotspot. Set your own below.</span>
+      <strong>The hotspot password is <code>{PUBLIC_PSK}</code>, the old public default.</strong>
+      <span>Anyone nearby who knows it (it was in the README) can join the hotspot. Set your own below, or empty the field for the goggles to make a random one.</span>
     </div>
+  {:else if psk === "unmade"}
+    <p class="small muted">No hotspot password is saved yet: the goggles make a random one the first time the hotspot starts and save it. It then shows here and on the goggles' Network page.</p>
   {:else if psk === "open"}
     <div class="note warn small" role="alert">
       <strong>No password: {n.mode === "hotspot" ? "an open hotspot" : "an open network"}.</strong>
@@ -126,7 +128,7 @@
         <button type="button" class="ghost" onclick={() => (showPsk = !showPsk)} aria-pressed={showPsk}>{showPsk ? "Hide" : "Show"}</button>
       </div>
       {#if error(pf)}<span class="err">Not saved: {error(pf)}.</span>
-      {:else}<span class="muted">{LIMITS.pskMin} to {LIMITS.pskMax} ASCII characters, no quotes or backslashes; empty: an open network.</span>{/if}
+      {:else}<span class="muted">{LIMITS.pskMin} to {LIMITS.pskMax} ASCII characters, no quotes or backslashes; empty: {n.mode === "hotspot" ? "the goggles make a random one when the hotspot starts" : "an open network"}.</span>{/if}
     </div>
     {#if n.mode === "hotspot"}
       <label class="small field"><span>5 GHz hotspot</span>

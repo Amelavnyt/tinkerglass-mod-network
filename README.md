@@ -6,8 +6,8 @@ Mods ask this one for a link instead of running radio code themselves.
 Two modes, `hotspot` and `join`, shown on the goggles and in the app as **Hotspot** and **Join**
 (settings, the CLI, the state file and `network up hotspot|join` use the lower-case values).
 
-- **hotspot** (the default): the goggles host a WPA2 hotspot `ap_ssid` (default `tinkerglass`, password `ap_psk`, default
-  `tinkerglass`) on 2.4 GHz channel 6 by default, or 5 GHz channel 36 when **5 GHz hotspot** is on;
+- **hotspot** (the default): the goggles host a WPA2 hotspot `ap_ssid` (default `tinkerglass`, password `ap_psk`: a random
+  one the goggles make the first time it starts, unless you set your own) on 2.4 GHz channel 6 by default, or 5 GHz channel 36 when **5 GHz hotspot** is on;
   address `192.168.4.1/24`, DHCP 192.168.4.50 to .150 from
   dnsmasq. No gateway or DNS is handed out, so a PC keeps its own internet route.
 - **join**, Join: the goggles join the Wi-Fi network `ssid` (2.4 GHz by default, kept to `band`) with `psk`
@@ -18,7 +18,12 @@ Two modes, `hotspot` and `join`, shown on the goggles and in the app as **Hotspo
   loaded. The check runs once, before the radio is touched: DJI's Wi-Fi turned on while a bring-up
   is under way, or while the link is up, is not refused (there is no lock both sides take); its
   daemons are never signalled, and `down` leaves the interface alone while they run.
-- **Security**: the default hotspot password is public; change `ap_psk` (8 to 63 ASCII characters).
+- **Security**: the hotspot is never open. With no `ap_psk` saved (a fresh install, or the field emptied), `network up`
+  makes one from `/dev/urandom` before the hotspot starts: four groups of four characters that are hard to misread
+  (`k7mq-3xpt-9hzw-c4rd`, about 79 bits), saved as `ap_psk` under the lock every settings writer takes
+  (`config/.lock`), so the goggles' Network page, the web app and `tg network --show-psk` show it. The log says that
+  one was made, never the password. Until the Network mod's 0.4.0 the default was the public `tinkerglass`, and an
+  empty `ap_psk` an open hotspot; a saved `tinkerglass` is kept, and the app and `tg network` warn about it.
   Names and passwords with quotes, backslashes or control characters are refused rather than
   escaped. Unreadable or oversized settings do not start a link. If the saved settings disappear
   while connected, the link stops instead of switching to the default hotspot.
@@ -36,7 +41,7 @@ the default.
 | `ssid` | empty | `join` only: the network to join, 1 to 32 bytes, no quotes, backslashes or control characters |
 | `psk` | empty | `join` only, a secret setting: empty (open) or 8 to 63 printable ASCII characters, same exclusions |
 | `ap_ssid` | `tinkerglass` | `hotspot` only: the hotspot's name, same rules as `ssid` |
-| `ap_psk` | `tinkerglass` | `hotspot` only: the hotspot's password, same rules as `psk`. Not secret: the goggles' Network page shows it, for typing it on a phone |
+| `ap_psk` | empty | `hotspot` only: the hotspot's password, 8 to 63 printable ASCII characters (same exclusions as `psk`). Empty: the goggles make a random one when the hotspot next starts and save it here. Not secret: the goggles' Network page shows it, for typing it on a phone |
 | `hotspot_5g` | off | `hotspot` only: turn on to use 5 GHz. A stored `channel_5g` alone does not turn it on |
 | `channel` | `6` | 2.4 GHz hotspot channel, 1 to 13 |
 | `channel_5g` | `36` | 5 GHz hotspot channel: `36`, `40`, `44`, `48` |
@@ -68,7 +73,7 @@ Whether the link runs is one thing: the switch at the top of More → tinkerglas
 `network down`; the state file says which). `mode` only picks which link a press brings up, so a
 press starts the last mode saved in settings, from the web panel, or with `tg network` or `tg config network`.
 A refused press keeps it. A one-shot `network up hotspot|join` runs that mode without changing the saved choice.
-A fresh install uses `hotspot`. Change the public hotspot password before switching it on. The flow for a
+A fresh install uses `hotspot`; its first start makes the hotspot's password, which the page then shows. The flow for a
 network cast is Network on, then Screen Cast: Screen Cast streams over the link while it is up and
 uses USB otherwise; it never starts one.
 

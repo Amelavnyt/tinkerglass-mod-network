@@ -36,6 +36,8 @@ export const DEFAULTS: Network = {
   mode: c.mode.default as Mode, ssid: c.ssid.default, psk: c.psk.default, ap_ssid: c.ap_ssid.default, ap_psk: c.ap_psk.default, channel: c.channel.default,
   channel_5g: c.channel_5g.default, band: c.band.default as Band, country: c.country.default,
 };
+/** The hotspot's password until the Network mod's 0.4.0, published in its README: anyone can know it. */
+export const PUBLIC_PSK = "tinkerglass";
 /** The goggles' address on their own hotspot. */
 export const AP_ADDRESS = contract.wifi.ap_address;
 export const FALLBACK_COUNTRY = contract.wifi.fallback_country;
@@ -86,8 +88,10 @@ export function invalid(field: Field, value: string): string | null {
     case "psk":
     case "ap_psk":
       if (badText(value, true)) return "cannot contain quotes, backslashes, control or non-ASCII characters";
-      return value.length && (value.length < LIMITS.pskMin || value.length > LIMITS.pskMax)
-        ? `must be empty (an open network) or ${LIMITS.pskMin} to ${LIMITS.pskMax} characters (this is ${value.length})` : null;
+      if (!value.length || (value.length >= LIMITS.pskMin && value.length <= LIMITS.pskMax)) return null;
+      return field === "ap_psk"
+        ? `must be ${LIMITS.pskMin} to ${LIMITS.pskMax} characters, or empty for the goggles to make one (this is ${value.length})`
+        : `must be empty (an open network) or ${LIMITS.pskMin} to ${LIMITS.pskMax} characters (this is ${value.length})`;
     case "channel":
       return /^\d{1,3}$/.test(value) && Number(value) >= LIMITS.channelMin && Number(value) <= LIMITS.channelMax
         ? null : `must be ${LIMITS.channelMin} to ${LIMITS.channelMax}`;
@@ -134,6 +138,8 @@ export function problems(n: Partial<Network>): Partial<Record<Field, string>> {
   return out;
 }
 
-export type PskState = "default" | "open" | "set";
-/** The password without showing it: the public default, none (an open network), or one of the user's. */
-export const pskState = (psk: string): PskState => (psk === DEFAULTS.ap_psk ? "default" : psk ? "set" : "open");
+/** A password without showing it. The hotspot's: `unmade` (none saved: the goggles make one when it next starts),
+ *  `public` (the old public default), or `set`. A joined network's: `open` (none) or `set`. */
+export type PskState = "unmade" | "public" | "open" | "set";
+export const pskState = (psk: string, field: "ap_psk" | "psk" = "ap_psk"): PskState =>
+  field === "ap_psk" ? (!psk ? "unmade" : psk === PUBLIC_PSK ? "public" : "set") : psk ? "set" : "open";
